@@ -49,9 +49,10 @@ class BoardSocketTest {
         assertTrue(bMsgs.stream().anyMatch(m -> m.contains("\"type\":\"join\"") && m.contains("Ann")));
 
         // Ann creates a sticky -> Bob receives it (stamped with from + Ann's name), Ann does NOT echo.
-        h.handleTextMessage(a, new TextMessage("{\"type\":\"op\",\"op\":\"upsert\",\"item\":{\"id\":\"x1\",\"t\":\"sticky\"}}"));
-        assertTrue(bMsgs.stream().anyMatch(m -> m.contains("\"op\"") && m.contains("x1") && m.contains("\"from\":") && m.contains("Ann")));
-        assertFalse(aMsgs.stream().anyMatch(m -> m.contains("x1")), "sender must not receive its own op");
+        // Use a marker unlikely to appear inside random base36 session ids (avoids flake on contains("x1")).
+        h.handleTextMessage(a, new TextMessage("{\"type\":\"op\",\"op\":\"upsert\",\"item\":{\"id\":\"sticky-echo-probe\",\"t\":\"sticky\"}}"));
+        assertTrue(bMsgs.stream().anyMatch(m -> m.contains("\"op\"") && m.contains("sticky-echo-probe") && m.contains("\"from\":") && m.contains("Ann")));
+        assertFalse(aMsgs.stream().anyMatch(m -> m.contains("sticky-echo-probe")), "sender must not receive its own op");
 
         // Cursor relay likewise reaches the other peer.
         h.handleTextMessage(a, new TextMessage("{\"type\":\"cursor\",\"x\":10,\"y\":20}"));
