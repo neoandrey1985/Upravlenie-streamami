@@ -1269,6 +1269,82 @@ def main():
             assert r.get('tables', 0) >= 1 and r.get('roundOk') and r.get('synced') and r.get('src'), 'table/roundtrip/src: ' + str(r)
         case('wiki: Confluence toolbar, live widgets, table picker, markdown round-trip', t_wiki_wysiwyg)
 
+        # ---- Wiki CRUD: create/delete spaces and pages (editor), cascade, last-space guard ----
+        def t_wiki_crud():
+            r = page.evaluate("""()=>{try{
+              const keepS=JSON.stringify(ST.wikiSpaces),keepP=JSON.stringify(ST.wikiPages);
+              const keepC=window.confirm,keepPr=window.prompt;
+              try{
+                setPerm('editor');applyPerms();
+                WIKI.spaceId='WS-01';WIKI.pageId='WP-01';WIKI.mode='view';WIKI.src=false;
+                views();activate('wiki');
+                let v=document.getElementById('v_wiki');
+                const uiCreateSpace=!![...v.querySelectorAll('button')].find(b=>/Пространство/.test(b.textContent||''));
+                const uiCreatePage=!![...v.querySelectorAll('button')].find(b=>/Страница/.test(b.textContent||''));
+                const uiDelPageBar=!![...v.querySelectorAll('button')].find(b=>/Удалить страницу/.test(b.textContent||''));
+                const uiSpaceActs=v.querySelectorAll('.wiki-space .ws-act').length;
+                const uiPageActs=v.querySelectorAll('[data-wdel]').length;
+
+                window.prompt=(msg,def)=>{
+                  if(/Название пространства/.test(String(msg)))return 'E2E Space';
+                  if(/Видимость/.test(String(msg)))return 'team';
+                  return def||'';
+                };
+                const nSp0=(ST.wikiSpaces||[]).length,nPg0=(ST.wikiPages||[]).length;
+                wikiCreateSpace();
+                const sp=(ST.wikiSpaces||[]).find(s=>s.name==='E2E Space');
+                const home=sp&&(ST.wikiPages||[]).find(p=>p.id===sp.homePageId);
+                const spaceCreated=!!sp&&!!home&&(ST.wikiSpaces||[]).length===nSp0+1&&(ST.wikiPages||[]).length===nPg0+1;
+
+                WIKI.spaceId=sp.id;WIKI.pageId=home.id;WIKI.mode='view';
+                const child=wikiCreatePage({k:'blank',name:'t',title:'E2E child',body:'# child\\n'}, {parentId:home.id,silent:true});
+                const grand=wikiCreatePage({k:'blank',name:'t',title:'E2E grand',body:'# g\\n'}, {parentId:child.id,silent:true});
+                save();
+                const beforeDel=(ST.wikiPages||[]).filter(p=>p.spaceId===sp.id).length;
+                window.confirm=()=>true;
+                wikiDeletePage(child.id);
+                const afterChildDel=(ST.wikiPages||[]).filter(p=>p.spaceId===sp.id).map(p=>p.id);
+                const cascade=!afterChildDel.includes(child.id)&&!afterChildDel.includes(grand.id)&&afterChildDel.includes(home.id)
+                  &&(ST.wikiPages||[]).filter(p=>p.spaceId===sp.id).length===beforeDel-2;
+
+                wikiCreatePage({k:'blank',name:'t',title:'E2E spare',body:'# s\\n'}, {spaceId:sp.id,parentId:home.id,silent:true});
+                save();
+                const nSp1=(ST.wikiSpaces||[]).length;
+                wikiDeleteSpace(sp.id);
+                const spaceDeleted=!(ST.wikiSpaces||[]).some(s=>s.id===sp.id)
+                  &&!(ST.wikiPages||[]).some(p=>p.spaceId===sp.id)
+                  &&(ST.wikiSpaces||[]).length===nSp1-1;
+
+                // last-space guard: leave one space, delete should no-op
+                const only=(ST.wikiSpaces||[])[0];
+                const nSp2=(ST.wikiSpaces||[]).length;
+                wikiDeleteSpace(only&&only.id);
+                const lastGuarded=(ST.wikiSpaces||[]).length===nSp2;
+
+                // viewer: no create/delete UI
+                setPerm('viewer');applyPerms();
+                WIKI.spaceId='WS-01';WIKI.pageId='WP-01';WIKI.mode='view';
+                views();activate('wiki');
+                v=document.getElementById('v_wiki');
+                const viewerNoCreate=![...v.querySelectorAll('button')].some(b=>/Пространство|Страница|Удалить/.test(b.textContent||''));
+                const viewerNoActs=v.querySelectorAll('.ws-act,[data-wdel]').length===0;
+
+                return {uiCreateSpace,uiCreatePage,uiDelPageBar,uiSpaceActs,uiPageActs,
+                  spaceCreated,cascade,spaceDeleted,lastGuarded,viewerNoCreate,viewerNoActs};
+              }finally{
+                window.confirm=keepC;window.prompt=keepPr;
+                ST.wikiSpaces=JSON.parse(keepS);ST.wikiPages=JSON.parse(keepP);save();
+                setPerm('editor');applyPerms();
+                WIKI.spaceId='WS-01';WIKI.pageId='WP-01';WIKI.mode='view';WIKI.src=false;
+              }
+            }catch(e){return 'ERR:'+e.message+' '+(e.stack||'');}}""")
+            assert isinstance(r, dict), 'wiki crud failed: ' + str(r)
+            assert r.get('uiCreateSpace') and r.get('uiCreatePage') and r.get('uiDelPageBar'), 'wiki CRUD UI buttons: ' + str(r)
+            assert r.get('uiSpaceActs', 0) >= 1 and r.get('uiPageActs', 0) >= 1, 'wiki CRUD act buttons: ' + str(r)
+            assert r.get('spaceCreated') and r.get('cascade') and r.get('spaceDeleted'), 'wiki create/delete cascade: ' + str(r)
+            assert r.get('lastGuarded') and r.get('viewerNoCreate') and r.get('viewerNoActs'), 'wiki guards/viewer: ' + str(r)
+        case('wiki: create/delete spaces and pages, cascade, last-space guard', t_wiki_crud)
+
         # ---- 28. Status report generation ----
         def t_status():
             r = page.evaluate("""()=>{const md=statusReportMd();
