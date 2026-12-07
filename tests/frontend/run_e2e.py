@@ -1233,6 +1233,38 @@ def main():
             assert r.get('hasRef') and r.get('created') and r.get('hist') and r.get('nav'), 'wiki links/create/history/nav: ' + str(r)
         case('wiki: spaces, tree, live blocks, versions, backlog links', t_wiki)
 
+        # ---- Wiki ribbon A→E: Office-like groups map to Markdown / live / Mermaid ----
+        def t_wiki_ribbon():
+            r = page.evaluate("""()=>{try{
+              setPerm('editor');applyPerms();
+              WIKI.spaceId='WS-01';WIKI.pageId='WP-01';WIKI.mode='edit';
+              views();activate('wiki');
+              const v=document.getElementById('v_wiki');
+              const ribbon=v.querySelector('.wiki-ribbon');
+              const groups=[...v.querySelectorAll('.wiki-ribbon .wr-group')].map(g=>g.querySelector('.wr-label')&&g.querySelector('.wr-label').textContent.trim());
+              const ta=v.querySelector('textarea.wiki-body');
+              if(!ta)return {err:'no textarea'};
+              ta.focus();ta.value='hello';ta.setSelectionRange(0,5);
+              wikiRibbonCmd(ta,'bold','');
+              const bold=ta.value.indexOf('**hello**')>=0;
+              ta.value='line';ta.setSelectionRange(0,4);wikiRibbonCmd(ta,'bullet','');
+              const bullet=/^- line/.test(ta.value);
+              const before=ta.value;wikiRibbonCmd(ta,'shape','flow');
+              const mermaid=ta.value.indexOf('```mermaid')>=0&&ta.value.length>before.length;
+              wikiRibbonCmd(ta,'live','sprint-kpis');
+              const live=ta.value.indexOf('wiki-live sprint-kpis')>=0;
+              const disabled=v.querySelectorAll('.wiki-ribbon [disabled]').length;
+              const md=wikiRenderMd('**x** ~~y~~ ==z== <u>u</u>\\n\\n:::wiki-align-c\\nCentered\\n:::');
+              const render=/<b>x<\\/b>/.test(md)&&/<s>y<\\/s>/.test(md)&&/<mark>z<\\/mark>/.test(md)&&/<u>u<\\/u>/.test(md)&&/wiki-align-c/.test(md);
+              WIKI.mode='view';views();activate('wiki');
+              return {ribbon:!!ribbon,groups,bold,bullet,mermaid,live,disabled,render};
+            }catch(e){return 'ERR:'+e.message;}}""")
+            assert isinstance(r, dict), 'wiki ribbon failed: ' + str(r)
+            assert r.get('ribbon') and r.get('groups') == ['Шрифт', 'Абзац', 'Рисование'], 'ribbon groups: ' + str(r)
+            assert r.get('bold') and r.get('bullet') and r.get('mermaid') and r.get('live'), 'ribbon cmds: ' + str(r)
+            assert r.get('disabled', 0) >= 5 and r.get('render'), 'disabled shell + render: ' + str(r)
+        case('wiki: ribbon A→E maps Office groups to Markdown', t_wiki_ribbon)
+
         # ---- 28. Status report generation ----
         def t_status():
             r = page.evaluate("""()=>{const md=statusReportMd();
