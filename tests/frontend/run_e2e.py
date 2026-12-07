@@ -1233,14 +1233,17 @@ def main():
             assert r.get('hasRef') and r.get('created') and r.get('hist') and r.get('nav'), 'wiki links/create/history/nav: ' + str(r)
         case('wiki: spaces, tree, live blocks, versions, backlog links', t_wiki)
 
-        # ---- Wiki WYSIWYG: ribbon groups, contenteditable, live widgets, table picker, MD round-trip ----
+        # ---- Wiki WYSIWYG: Confluence-like toolbar, live widgets, table picker, MD round-trip ----
         def t_wiki_wysiwyg():
             r = page.evaluate("""()=>{try{
               setPerm('editor');applyPerms();
               WIKI.spaceId='WS-01';WIKI.pageId='WP-01';WIKI.mode='edit';WIKI.src=false;
               views();activate('wiki');
               const v=document.getElementById('v_wiki');
-              const groups=[...v.querySelectorAll('.wiki-rib-g .wiki-rib-lab')].map(x=>x.textContent.trim());
+              const rib=v.querySelector('.wiki-ribbon');
+              const clusters=v.querySelectorAll('.wiki-rib-cluster').length;
+              const menus=v.querySelectorAll('.wiki-rib-menu').length;
+              const seps=v.querySelectorAll('.wiki-rib-sep').length;
               const ed=v.querySelector('.wiki-ed[contenteditable], .wiki-ed');
               const livePh=v.querySelectorAll('.wiki-live-ph').length;
               const picker=!!v.querySelector('.wiki-rib-table-wrap .wiki-table-picker');
@@ -1248,19 +1251,23 @@ def main():
               const tables=ed?ed.querySelectorAll('table').length:0;
               const mdRound=wikiHtmlToMd(wikiMdToEditableHtml('# Hello\\n\\n**x** и [[task:T-01]]\\n\\n```wiki-live sprint-kpis\\n```\\n'));
               const roundOk=/^# Hello/m.test(mdRound)&&/\\*\\*x\\*\\*/.test(mdRound)&&/\\[\\[task:T-01\\]\\]/.test(mdRound)&&/wiki-live\\s+sprint-kpis/.test(mdRound);
-              // source toggle preserves body via sync
               if(ed){ed.innerHTML='<p><b>Zed</b></p>';WIKI_ED=ed;wikiSyncBodyFromEditor();}
               const synced=(ST.wikiPages.find(p=>p.id==='WP-01').body||'').indexOf('**Zed**')>=0;
+              // open a dropdown (style menu)
+              const dd=v.querySelector('.wiki-rib-dd .wiki-rib-btn');
+              if(dd){dd.click();}
+              const menuOpen=!!v.querySelector('.wiki-rib-menu.open');
+              wikiCloseRibMenus();
               WIKI.src=true;views();activate('wiki');
               const src=!!document.querySelector('#v_wiki textarea.wiki-src');
               WIKI.src=false;WIKI.mode='view';views();activate('wiki');
-              return {groups,ed:!!ed,livePh,picker,tables,roundOk,synced,src};
+              return {rib:!!rib,clusters,menus,seps,ed:!!ed,livePh,picker,tables,roundOk,synced,menuOpen,src};
             }catch(e){return 'ERR:'+e.message;}}""")
             assert isinstance(r, dict), 'wiki wysiwyg failed: ' + str(r)
-            assert r.get('groups') == ['Шрифт', 'Абзац', 'Рисование', 'Вставка'], 'ribbon groups: ' + str(r)
-            assert r.get('ed') and r.get('livePh', 0) >= 1 and r.get('picker'), 'editor/live/picker: ' + str(r)
+            assert r.get('rib') and r.get('clusters', 0) >= 3 and r.get('menus', 0) >= 4 and r.get('seps', 0) >= 2, 'confluence toolbar: ' + str(r)
+            assert r.get('ed') and r.get('livePh', 0) >= 1 and r.get('picker') and r.get('menuOpen'), 'editor/live/picker/menu: ' + str(r)
             assert r.get('tables', 0) >= 1 and r.get('roundOk') and r.get('synced') and r.get('src'), 'table/roundtrip/src: ' + str(r)
-        case('wiki: WYSIWYG ribbon, live widgets, table picker, markdown round-trip', t_wiki_wysiwyg)
+        case('wiki: Confluence toolbar, live widgets, table picker, markdown round-trip', t_wiki_wysiwyg)
 
         # ---- 28. Status report generation ----
         def t_status():
