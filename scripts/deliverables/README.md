@@ -49,6 +49,7 @@ System Demo) — данные пользователя не трогаются.
 | `release_v213_hglight.py` | «Гант по иерархии»: режимы вида, одна строка инструментов, показатели строкой, легенда по кнопке, фокус, плотность, PPTX по эпикам; PPTX «Ганта стрима» (кадры `s_hglight`, `s_hgfocus`, `s_hgmenu`). Миграций нет. | `python scripts/deliverables/release_v213_hglight.py` |
 | `release_v214_kanban_cols.py` | Kanban: перетаскивание колонок для смены порядка (админ); версия 2.14.0 в документах и слайд «Kanban-доски по направлениям» (кадр `kanban.jpg`). Миграций нет. | `python scripts/deliverables/release_v214_kanban_cols.py` |
 | `release_v215_wiki.py` | База знаний команды (wiki): пространства, дерево, версии, связи, live-блоки; миграция V15 в админ-гайде и инструкции; версия 2.15.0; слайд и кадр `wiki.jpg`. | `python scripts/deliverables/release_v215_wiki.py` |
+| `release_v218_wiki_editor.py` | База знаний: Confluence-лента WYSIWYG, live-виджеты в правке, исходник Markdown, таблица с сеткой размера; версия 2.18.0; обновление слайда и кадра `wiki.jpg`. | `python scripts/deliverables/release_v218_wiki_editor.py` |
 | `release_v211_links.py` | раздел «Зависимости на «Ганте по иерархии»» (⇄ межкомандные зависимости), уточнение 17.10, описания, слайд, версия (идемпотентно) |
 | `release_v210_stages.py` | раздел «Метки этапов» (и группировка историй под фичами стрима) в руководстве и описаниях, миграция V13 в руководстве администратора и инструкции, слайд, версия (идемпотентно) |
 | `release_v29_hgantt.py` | раздел «Гант по иерархии» в руководстве и описаниях, слайд после «Диаграммы Ганта», версия (идемпотентно) |
@@ -78,6 +79,7 @@ python scripts/deliverables/release_v212_hgplus.py
 python scripts/deliverables/release_v213_hglight.py
 python scripts/deliverables/release_v214_kanban_cols.py
 python scripts/deliverables/release_v215_wiki.py
+python scripts/deliverables/release_v218_wiki_editor.py
 python scripts/deliverables/release_v23_slides.py
 python scripts/deliverables/refresh_images.py           # все снимки в docx/pptx → свежие
 python scripts/deliverables/gen_xlsx.py

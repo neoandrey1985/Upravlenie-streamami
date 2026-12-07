@@ -73,7 +73,7 @@ PURPOSE = {
  "decisions": ("Контроль", "Журнал решений (ADR)"),
  "portfolio": ("Контроль", "Портфель проектов"),
  "wiki_spaces": ("Контроль", "Пространства базы знаний команды (видимость, home page)"),
- "wiki_pages": ("Контроль", "Страницы wiki: Markdown, дерево, labels/links/history (JSON)"),
+ "wiki_pages": ("Контроль", "Страницы wiki: Markdown body, WYSIWYG/Confluence-лента на клиенте, дерево, labels/links/history (JSON)"),
  "faq": ("Контроль", "Частые вопросы"),
  "calendar": ("Контроль", "Календарь праздников"),
  "team_health": ("Церемонии", "Team Health Check (Spotify Squad): оценки измерений здоровья команды"),
