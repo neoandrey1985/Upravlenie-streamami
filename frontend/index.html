@@ -795,14 +795,18 @@ body.ro .depc button,body.ro .depm select{display:none}
 @media(max-width:1100px){.wiki-layout{grid-template-columns:1fr;}}
 .wiki-pane{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px;overflow:auto}
 .wiki-pane h3{margin:0 0 10px;font-size:13px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-.wiki-space{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:13.5px;border:1px solid transparent}
+.wiki-space{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:13.5px;border:1px solid transparent}
 .wiki-space:hover{background:var(--panel2)}.wiki-space.on{background:var(--accent-soft);border-color:var(--accent);font-weight:700}
+.wiki-space .ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wiki-space .ws-act,.wiki-row .w-act{flex:0 0 auto;display:inline-flex;gap:2px}
+.wiki-space .ws-act .btn,.wiki-row .w-act .btn{padding:2px 7px;font-size:12px;line-height:1.2;min-width:0}
 .wiki-tree{list-style:none;margin:0;padding:0}
 .wiki-tree li{margin:0}
 .wiki-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid transparent}
 .wiki-row:hover{background:var(--panel2)}.wiki-row.on{background:var(--accent-soft);border-color:var(--accent);font-weight:600}
 .wiki-row .w-indent{flex:0 0 auto;color:var(--muted);font-size:11px}
-.wiki-row .w-st{font-size:10px;color:var(--muted);margin-left:auto}
+.wiki-row .w-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wiki-row .w-st{font-size:10px;color:var(--muted)}
 .wiki-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .wiki-meta{font-size:12px;color:var(--muted)}
 .wiki-title{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:10px 12px;font-family:inherit;margin-bottom:8px}
@@ -5354,25 +5358,77 @@ function wikiSyncBodyFromEditor(){
  const pg=wikiPages().find(p=>p.id===WIKI.pageId);if(!pg)return;
  if(WIKI.mode==='edit'&&WIKI_ED&&!WIKI.src)pg.body=wikiHtmlToMd(WIKI_ED);
 }
-function wikiCreatePage(tpl){
- if(!PERM.canEdit){toast('Только для редактора/администратора');return;}
- wikiEnsureSel();if(!WIKI.spaceId){toast('Сначала создайте пространство');return;}
+function wikiCreatePage(tpl,opts){
+ if(!PERM.canEdit){toast('Только для редактора/администратора');return null;}
+ wikiEnsureSel();if(!WIKI.spaceId){toast('Сначала создайте пространство');return null;}
+ const o=opts||{};
  const t=tpl||WIKI_TEMPLATES[0];
  const arr=wikiPages();
  const id=genId(arr,'id','WP-');
- const pg={id:id,spaceId:WIKI.spaceId,parentId:WIKI.pageId||'',title:t.title||'Новая страница',slug:wikiSlug(t.title||id),
-  body:t.body||'',status:'draft',labels:[],links:[],history:[],author:wikiWho(),updatedBy:wikiWho(),updatedAt:todayISO()};
- arr.push(pg);WIKI.pageId=id;WIKI.mode='edit';WIKI.src=false;
- save();if(typeof auditClient==='function')auditClient('wiki_page_create',id);
- views();activate('wiki');toast('Страница создана');
+ const parentId=o.parentId!=null?o.parentId:(WIKI.pageId||'');
+ const title=(o.title!=null?o.title:null)||t.title||'Новая страница';
+ const pg={id:id,spaceId:o.spaceId||WIKI.spaceId,parentId:parentId,title:title,slug:wikiSlug(title||id),
+  body:o.body!=null?o.body:(t.body||''),status:o.status||'draft',labels:[],links:[],history:[],author:wikiWho(),updatedBy:wikiWho(),updatedAt:todayISO()};
+ arr.push(pg);
+ if(!o.silent){
+  WIKI.spaceId=pg.spaceId;WIKI.pageId=id;WIKI.mode='edit';WIKI.src=false;
+  save();if(typeof auditClient==='function')auditClient('wiki_page_create',id);
+  views();activate('wiki');toast('Страница создана');
+ }
+ return pg;
+}
+function wikiPageDescendants(pageId){
+ const all=wikiPages();const out=[];
+ function walk(pid){
+  all.filter(p=>p.parentId===pid).forEach(ch=>{out.push(ch.id);walk(ch.id);});
+ }
+ walk(pageId);return out;
+}
+function wikiDeletePage(pageId){
+ if(!PERM.canEdit){toast('Только для редактора/администратора');return;}
+ const id=pageId||WIKI.pageId;const pg=wikiPages().find(p=>p.id===id);if(!pg)return;
+ const kids=wikiPageDescendants(id);
+ const msg=kids.length
+  ?('Удалить страницу «'+(pg.title||id)+'» и дочерние ('+kids.length+')?')
+  :('Удалить страницу «'+(pg.title||id)+'»?');
+ if(!confirm(msg))return;
+ const drop=new Set([id].concat(kids));
+ ST.wikiPages=wikiPages().filter(p=>!drop.has(p.id));
+ wikiSpaces().forEach(s=>{if(drop.has(s.homePageId))s.homePageId='';});
+ if(drop.has(WIKI.pageId)){WIKI.pageId='';WIKI.mode='view';WIKI.src=false;}
+ save();if(typeof auditClient==='function')auditClient('wiki_page_delete',id);
+ wikiEnsureSel();views();activate('wiki');toast('Страница удалена');
 }
 function wikiCreateSpace(){
- if(!PERM.canAdmin){toast('Только администратор создаёт пространства');return;}
- const name=(prompt('Название пространства:','Команда')||'').trim();if(!name)return;
+ if(!PERM.canEdit){toast('Только для редактора/администратора');return;}
+ const name=(prompt('Название пространства:','Новое пространство')||'').trim();if(!name)return;
+ const vis=PERM.canAdmin?((prompt('Видимость: team / editors / admin','team')||'team').trim().toLowerCase()):'team';
  const arr=wikiSpaces();const id=genId(arr,'id','WS-');
- arr.push({id:id,name:name,kind:'team',homePageId:'',owner:wikiWho(),visibility:'team'});
- WIKI.spaceId=id;WIKI.pageId='';WIKI.mode='view';
- save();views();activate('wiki');toast('Пространство создано');
+ const sp={id:id,name:name,kind:'team',homePageId:'',owner:wikiWho(),visibility:['team','editors','admin'].includes(vis)?vis:'team'};
+ arr.push(sp);
+ WIKI.spaceId=id;WIKI.pageId='';WIKI.mode='view';WIKI.src=false;
+ const home=wikiCreatePage({k:'blank',name:'blank',title:name,body:'# '+name+'\n\n'}, {spaceId:id,parentId:'',silent:true,status:'published'});
+ if(home){sp.homePageId=home.id;WIKI.pageId=home.id;WIKI.mode='edit';}
+ save();if(typeof auditClient==='function')auditClient('wiki_space_create',id);
+ views();activate('wiki');toast('Пространство создано');
+}
+function wikiDeleteSpace(spaceId){
+ if(!PERM.canEdit){toast('Только для редактора/администратора');return;}
+ const id=spaceId||WIKI.spaceId;const sp=wikiSpaces().find(s=>s.id===id);if(!sp)return;
+ if(wikiSpaces().length<=1){toast('Нельзя удалить последнее пространство');return;}
+ const nPages=wikiPages().filter(p=>p.spaceId===id).length;
+ if(!confirm('Удалить пространство «'+(sp.name||id)+'» и все его страницы ('+nPages+')?'))return;
+ ST.wikiSpaces=wikiSpaces().filter(s=>s.id!==id);
+ ST.wikiPages=wikiPages().filter(p=>p.spaceId!==id);
+ if(WIKI.spaceId===id){WIKI.spaceId='';WIKI.pageId='';WIKI.mode='view';WIKI.src=false;}
+ save();if(typeof auditClient==='function')auditClient('wiki_space_delete',id);
+ wikiEnsureSel();views();activate('wiki');toast('Пространство удалено');
+}
+function wikiRenameSpace(spaceId){
+ if(!PERM.canEdit){toast('Только для редактора/администратора');return;}
+ const sp=wikiSpaces().find(s=>s.id===spaceId);if(!sp)return;
+ const name=(prompt('Название пространства:',sp.name||'')||'').trim();if(!name||name===sp.name)return;
+ sp.name=name;save();views();activate('wiki');toast('Пространство переименовано');
 }
 function wikiSavePage(fields){
  if(!PERM.canEdit){toast('Только для редактора/администратора');return;}
@@ -5865,7 +5921,8 @@ function wikiTreeHtml(spaceId,q){
   const kids=byParent[pid||'']||[];let h='';
   kids.forEach(p=>{
    const on=p.id===WIKI.pageId?' on':'';
-   h+='<li><div class="wiki-row'+on+'" data-wpage="'+esc(p.id)+'"><span class="w-indent">'+'·'.repeat(Math.min(depth,6))+'</span><span>'+esc(p.title||p.id)+'</span><span class="w-st">'+esc(p.status||'')+'</span></div>';
+   const acts=PERM.canEdit?('<span class="w-act"><button type="button" class="btn" data-wdel="'+esc(p.id)+'" title="Удалить страницу">✕</button></span>'):'';
+   h+='<li><div class="wiki-row'+on+'" data-wpage="'+esc(p.id)+'"><span class="w-indent">'+'·'.repeat(Math.min(depth,6))+'</span><span class="w-title">'+esc(p.title||p.id)+'</span><span class="w-st">'+esc(p.status||'')+'</span>'+acts+'</div>';
    h+=walk(p.id,depth+1);
    h+='</li>';
   });
@@ -5885,12 +5942,22 @@ function wikiView(){
  sp.innerHTML='<h3>Пространства</h3>';
  spaces.forEach(s=>{
   const d=document.createElement('div');d.className='wiki-space'+(s.id===WIKI.spaceId?' on':'');
-  d.textContent=(s.name||s.id);d.title=(s.kind||'')+' · '+(s.visibility||'team');
-  d.onclick=()=>{WIKI.spaceId=s.id;WIKI.pageId=s.homePageId||'';WIKI.mode='view';WIKI.src=false;views();activate('wiki');};
+  d.title=(s.kind||'')+' · '+(s.visibility||'team');
+  const nm=document.createElement('span');nm.className='ws-name';nm.textContent=(s.name||s.id);
+  d.appendChild(nm);
+  d.onclick=e=>{if(e.target.closest('.ws-act'))return;WIKI.spaceId=s.id;WIKI.pageId=s.homePageId||'';WIKI.mode='view';WIKI.src=false;views();activate('wiki');};
+  if(PERM.canEdit){
+   const act=document.createElement('span');act.className='ws-act';
+   const ren=document.createElement('button');ren.type='button';ren.className='btn';ren.title='Переименовать';ren.textContent='✎';
+   ren.onclick=e=>{e.stopPropagation();wikiRenameSpace(s.id);};
+   const del=document.createElement('button');del.type='button';del.className='btn';del.title='Удалить пространство';del.textContent='✕';
+   del.onclick=e=>{e.stopPropagation();wikiDeleteSpace(s.id);};
+   act.appendChild(ren);act.appendChild(del);d.appendChild(act);
+  }
   sp.appendChild(d);
  });
- if(PERM.canAdmin){
-  const b=document.createElement('button');b.className='btn';b.style.marginTop='10px';b.textContent='＋ Пространство';b.onclick=wikiCreateSpace;sp.appendChild(b);
+ if(PERM.canEdit){
+  const b=document.createElement('button');b.className='btn primary';b.style.marginTop='10px';b.textContent='＋ Пространство';b.onclick=wikiCreateSpace;sp.appendChild(b);
  }
  layout.appendChild(sp);
 
@@ -5900,7 +5967,10 @@ function wikiView(){
  search.oninput=()=>{WIKI.q=search.value;const box=tr.querySelector('.wiki-tree-box');if(box)box.innerHTML=wikiTreeHtml(WIKI.spaceId,WIKI.q);};
  tr.appendChild(search);
  const box=document.createElement('div');box.className='wiki-tree-box';box.innerHTML=wikiTreeHtml(WIKI.spaceId,WIKI.q);
- box.onclick=e=>{const r=e.target.closest('[data-wpage]');if(!r)return;WIKI.pageId=r.dataset.wpage;WIKI.mode='view';WIKI.src=false;views();activate('wiki');};
+ box.onclick=e=>{
+  const del=e.target.closest('[data-wdel]');if(del){e.preventDefault();e.stopPropagation();wikiDeletePage(del.dataset.wdel);return;}
+  const r=e.target.closest('[data-wpage]');if(!r)return;WIKI.pageId=r.dataset.wpage;WIKI.mode='view';WIKI.src=false;views();activate('wiki');
+ };
  tr.appendChild(box);
  if(PERM.canEdit){
   const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:10px';
@@ -5908,7 +5978,8 @@ function wikiView(){
   const tpl=document.createElement('select');tpl.style.cssText='font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel2);color:var(--ink)';
   WIKI_TEMPLATES.forEach(t=>{const o=document.createElement('option');o.value=t.k;o.textContent=t.name;tpl.appendChild(o);});
   const use=document.createElement('button');use.className='btn';use.textContent='Из шаблона';use.onclick=()=>{const t=WIKI_TEMPLATES.find(x=>x.k===tpl.value)||WIKI_TEMPLATES[0];wikiCreatePage(t);};
-  bar.appendChild(add);bar.appendChild(tpl);bar.appendChild(use);tr.appendChild(bar);
+  const delP=document.createElement('button');delP.className='btn';delP.textContent='Удалить страницу';delP.title='Удалить выбранную страницу';delP.onclick=()=>wikiDeletePage(WIKI.pageId);
+  bar.appendChild(add);bar.appendChild(tpl);bar.appendChild(use);bar.appendChild(delP);tr.appendChild(bar);
  }
  layout.appendChild(tr);
 
@@ -5930,6 +6001,7 @@ function wikiView(){
    };tb.appendChild(editBtn);
    const linkBtn=document.createElement('button');linkBtn.className='btn';linkBtn.textContent='🔗 Связь';linkBtn.onclick=wikiAddLink;tb.appendChild(linkBtn);
    const snap=document.createElement('button');snap.className='btn';snap.textContent='📌 Snapshot live';snap.title='Зафиксировать live-блоки как текст';snap.onclick=wikiSnapshotLive;tb.appendChild(snap);
+   const delBtn=document.createElement('button');delBtn.className='btn';delBtn.textContent='🗑 Удалить';delBtn.title='Удалить эту страницу';delBtn.onclick=()=>wikiDeletePage(pg.id);tb.appendChild(delBtn);
   }
   const meta=document.createElement('span');meta.className='wiki-meta';
   meta.textContent=(pg.updatedAt||'')+' · '+(pg.updatedBy||pg.author||'')+' · меток: '+((pg.labels||[]).length);
@@ -6964,9 +7036,11 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.18.0';const APP_DATE='2026-12-07';
+const APP_VERSION='2.19.0';const APP_DATE='2026-12-07';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+ {v:'2.19.0',date:'2026-12-07',items:[
+   'База знаний: создание и удаление пространств и страниц (редактор/админ), переименование пространства, домашняя страница при создании пространства, удаление дерева дочерних страниц.']},
  {v:'2.18.0',date:'2026-12-07',items:[
    'База знаний: эргономичная Confluence-лента редактора — одна строка, выпадающие меню стиля/списков/вставки, таблица с сеткой размера, undo/redo, закрепление панели.']},
  {v:'2.17.0',date:'2026-12-07',items:[
@@ -8697,7 +8771,7 @@ startAnalytics();setInterval(startAnalytics,30000);
     Пересобирается на каждой загрузке из NAV + DOM (h1/.lede каждого раздела) + TOUR + CHANGELOG,
     поэтому «обучение» помощника происходит само после каждого обновления приложения:
     новый или переименованный раздел, изменённое описание и новая версия подхватываются без правок. */
- const AKA={sgantt:'гант стрима диаграмма ганта стрима фичи стрима команды истории итерации pi межкомандные зависимости стрелки конфликт итерации',hgantt:'режим вида обзор план контроль этапы настроить слои легенда фокус цепочка компактно плотность презентация pptx по эпикам масштаб недели месяцы кварталы к сегодня вехи релизы на шкале фильтр гант поиск только мои колонки перетащить полосу перенести в спринт базовый план сдвиг сроков прогноз завершения загрузка спринтов экспорт png pdf excel резерв стрелки зависимостей связи между задачами предшественник преемник зависит от критический путь конфликт сроков метки этапов бизнес-анализ системный анализ разработка ифт пси выход в прод этапы гант по иерархии иерархический гант диаграмма ганта эпики фичи истории сводная полоса роллап прогресс эпика сроки фичи план факт просрочено',profile:'мой профиль профиль пользователя кто я учётная запись аккаунт пароль сменить пароль мои задачи мои команды мои стримы должность компетенции упоминания настройки тема плотность выйти',myday:'мой день мои задачи стартовая страница блокеры события сегодня',stream:'дашборд стрима обзор стрима сводка команд стрима метрики стрима показатели команд матрица команд срез тренды требует внимания burn-up бернап velocity по итерациям графики стрима',features:'фичи стрима фича wsjf бэклог стрима разбить на истории канбан фич',streampi:'pi планирование инкремента программная доска цели pi предсказуемость межкомандные зависимости',roam:'roam риски стрима resolved owned accepted mitigated',sos:'scrum of scrums скрам скрамов синхронизация команд повестка',smaturity:'зрелость стрима agile зрелость стрима art assessment оценка зрелости рубрика inspect adapt улучшения слабое звено',sysdemo:'system demo системное демо показ стрима приёмка фич отзывы стейкхолдеров',org:'стримы стрим команды оргструктура переключить команду art поток роли доступ создать команду команда управления стрима лидер стрима ит-лидер стрима ит лидер архитектор проектный менеджер должности',dash:'обзор kpi сводка панель главная',statusreport:'статус отчёт доклад сводка',wiki:'вики wiki база знаний confluence страница пространство live-блок markdown версии связи бэклог лента шрифт абзац рисование вставка wysiwyg исходник таблица виджет toolbar ribbon форматирование',portfolio:'портфель проектов программа',
+ const AKA={sgantt:'гант стрима диаграмма ганта стрима фичи стрима команды истории итерации pi межкомандные зависимости стрелки конфликт итерации',hgantt:'режим вида обзор план контроль этапы настроить слои легенда фокус цепочка компактно плотность презентация pptx по эпикам масштаб недели месяцы кварталы к сегодня вехи релизы на шкале фильтр гант поиск только мои колонки перетащить полосу перенести в спринт базовый план сдвиг сроков прогноз завершения загрузка спринтов экспорт png pdf excel резерв стрелки зависимостей связи между задачами предшественник преемник зависит от критический путь конфликт сроков метки этапов бизнес-анализ системный анализ разработка ифт пси выход в прод этапы гант по иерархии иерархический гант диаграмма ганта эпики фичи истории сводная полоса роллап прогресс эпика сроки фичи план факт просрочено',profile:'мой профиль профиль пользователя кто я учётная запись аккаунт пароль сменить пароль мои задачи мои команды мои стримы должность компетенции упоминания настройки тема плотность выйти',myday:'мой день мои задачи стартовая страница блокеры события сегодня',stream:'дашборд стрима обзор стрима сводка команд стрима метрики стрима показатели команд матрица команд срез тренды требует внимания burn-up бернап velocity по итерациям графики стрима',features:'фичи стрима фича wsjf бэклог стрима разбить на истории канбан фич',streampi:'pi планирование инкремента программная доска цели pi предсказуемость межкомандные зависимости',roam:'roam риски стрима resolved owned accepted mitigated',sos:'scrum of scrums скрам скрамов синхронизация команд повестка',smaturity:'зрелость стрима agile зрелость стрима art assessment оценка зрелости рубрика inspect adapt улучшения слабое звено',sysdemo:'system demo системное демо показ стрима приёмка фич отзывы стейкхолдеров',org:'стримы стрим команды оргструктура переключить команду art поток роли доступ создать команду команда управления стрима лидер стрима ит-лидер стрима ит лидер архитектор проектный менеджер должности',dash:'обзор kpi сводка панель главная',statusreport:'статус отчёт доклад сводка',wiki:'вики wiki база знаний confluence страница пространство создать удалить переименовать домашняя страница дерево страниц live-блок markdown версии связи бэклог лента шрифт абзац рисование вставка wysiwyg исходник таблица виджет toolbar ribbon форматирование',portfolio:'портфель проектов программа',
   roadmap:'дорожная карта план спринтов график спринтов',quarters:'кварталы квартальный план',sprintGoals:'цель спринта обязательство ценность',
   kanban:'канбан доска статусы колонки карточки',board:'холст схемы стикеры мозговой штурм whiteboard рисование шаблоны ретро swot lean canvas карточки задач виджеты метрики отмена группировка мини-карта голосование презентация показ комментарии упоминания блок-схема майнд-карта mind map таблица дорожки swimlane',okr:'цели ключевые результаты objectives key results',
   backlog:'бэклог задачи список работ',wbs:'иерархия работ декомпозиция эпик фича история роллап',storymap:'карта историй активности',
