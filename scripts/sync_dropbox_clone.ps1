@@ -1,34 +1,45 @@
-# Sync the Dropbox git clone of Upravlenie-streamami to origin/main (binaries + frontend/docs).
-# Run on Windows after every release merge:
-#   cd C:\Users\Андрей\Dropbox\Upravlenie-streamami
+﻿# Sync the Dropbox git clone of Upravlenie-streamami to origin/main
+# (binaries + frontend/docs). ASCII-only source so Windows PowerShell 5.1
+# parses the file even without UTF-8 BOM.
+#
+# Run after every release merge:
+#   cd C:\Users\<you>\Dropbox\Upravlenie-streamami
 #   powershell -ExecutionPolicy Bypass -File .\scripts\sync_dropbox_clone.ps1
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot\..
-Write-Host "Fetching origin..."
+Set-Location (Join-Path $PSScriptRoot '..')
+
+Write-Host 'Fetching origin...'
 git fetch origin
 $before = (git rev-parse HEAD).Trim()
 git checkout main
 git reset --hard origin/main
 $after = (git rev-parse HEAD).Trim()
-Write-Host "HEAD: $before -> $after"
-# Spot-check Support docs
-$docs = @(
-  'frontend\docs\Руководство_пользователя_Управление_стримами_и_командами.docx',
-  'frontend\docs\Иллюстрированное_описание_Управление_стримами_и_командами.docx',
-  'frontend\docs\Презентация_приложения.pptx',
-  'frontend\docs\Обзор_приложения.mp4',
-  'Руководство_пользователя_Управление_стримами_и_командами.docx',
-  'Презентация_приложения.pptx'
-)
-foreach ($f in $docs) {
-  if (Test-Path $f) {
-    $i = Get-Item $f
-    Write-Host ("OK  {0,12:N0}  {1}" -f $i.Length, $f)
-  } else {
-    Write-Host "MISSING $f"
-  }
+Write-Host ("HEAD: {0} -> {1}" -f $before, $after)
+
+function Show-SizedFiles([string]$Pattern) {
+  Get-ChildItem -Path $Pattern -File -ErrorAction SilentlyContinue |
+    Sort-Object Name |
+    ForEach-Object {
+      Write-Host ("OK  {0,12:N0}  {1}" -f $_.Length, $_.FullName.Substring((Get-Location).Path.Length + 1))
+    }
 }
-# APP_VERSION from frontend
-$m = Select-String -Path 'frontend\index.html' -Pattern "APP_VERSION='([^']+)'" | Select-Object -First 1
-if ($m) { Write-Host "APP_VERSION =" $m.Matches[0].Groups[1].Value }
-Write-Host "Done. Rebuild local stack if needed: docker compose up -d --build"
+
+Write-Host '--- frontend/docs ---'
+Show-SizedFiles 'frontend\docs\*.docx'
+Show-SizedFiles 'frontend\docs\*.pptx'
+Show-SizedFiles 'frontend\docs\*.mp4'
+
+Write-Host '--- repo root deliverables ---'
+Show-SizedFiles '*.docx'
+Show-SizedFiles '*.pptx'
+Show-SizedFiles '*.mp4'
+Show-SizedFiles '*.xlsx'
+
+$verLine = Select-String -Path 'frontend\index.html' -Pattern "APP_VERSION='([^']+)'" |
+  Select-Object -First 1
+if ($verLine -and $verLine.Matches.Count -gt 0) {
+  Write-Host ('APP_VERSION = {0}' -f $verLine.Matches[0].Groups[1].Value)
+}
+
+Write-Host 'Done. Rebuild local stack if needed:'
+Write-Host '  docker compose up -d --build'
