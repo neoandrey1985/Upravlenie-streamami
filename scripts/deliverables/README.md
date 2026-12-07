@@ -138,6 +138,9 @@ docker compose up -d --build
 ```
 
 > **Dropbox:** после каждого релиза обновляй `/Upravlenie-streamami` до той же версии, что в GitHub.
+> Бинарники и `frontend/docs/` — только через git-клон (MCP их не загружает):
+> `powershell -ExecutionPolicy Bypass -File .\scripts\sync_dropbox_clone.ps1`
+> затем проверь размер файлов через Dropbox MCP `get_file_metadata`.
 > Без этого цикл не завершён (правило владельца, см. `AGENTS.md`).
 
 > **Локальный инстанс:** после каждого релиза пересобери и перезапусти docker-стек и проверь
