@@ -428,6 +428,44 @@ def main():
             assert not r['hasAdmin'], 'Admin guide must NOT be in Support'
         case('support: documents listed, admin guide excluded', t_support)
 
+        # ---- 10b. flow and acceptance on existing screens ----
+        def t_flow_acceptance():
+            r = page.evaluate("""()=>{
+              const board=(ST.boards||[]).find(b=>b.filter&&b.filter.type==='all')||{cols:['To Do','В работе','Готово'],filter:{type:'all'}};
+              const col=(board.cols&&board.cols[0])||'To Do';
+              const prevSprint=UI.kanSprint; UI.kanSprint='';
+              const ghost={id:'__e2e_cos',status:col,cos:'Срочно',title:'probe'};
+              (ST.tasks||(ST.tasks=[])).push(ghost);
+              const exped=kanColCount(board,col);
+              ghost.cos='Стандарт';
+              const standard=kanColCount(board,col);
+              ST.tasks.pop();
+              const host=(ST.tasks||[])[0];
+              let sleOk=false;
+              if(host){const k={started:host.started,done:host.done,cos:host.cos};
+                host.cos='Срочно'; host.started='2026-01-01'; host.done='2026-01-11';
+                const row=(sleByClass()||[]).find(x=>x.cls==='Срочно');
+                sleOk=!!(row&&row.n>=1&&row.p85>=0&&row.p85<=4000);
+                host.started=k.started; host.done=k.done; host.cos=k.cos;}
+              UI.kanSprint=prevSprint;
+              const ep=traceEpic({id:'T-e2e',parent:'E-e2e'},{'E-e2e':{id:'E-e2e',type:'Эпик'},'T-e2e':{id:'T-e2e',parent:'E-e2e'}});
+              return {cos:taskCos({cos:'Фикс. дата'}), excluded:standard===exped+1, sleOk,
+                ids:reviewIds('T-01, T-02').join(',')==='T-01,T-02', epic:ep&&ep.id==='E-e2e',
+                policy:typeof kanEditPolicy==='function', trace:typeof traceView==='function',
+                accepted:sprintAccepted({reviews:[{sprint:3,accepted:'A-1, A-2'}]},3) instanceof Set};
+            }""")
+            assert r['cos']=='Фикс. дата', r
+            assert r['excluded'], r
+            assert r['sleOk'], r
+            assert r['ids'] and r['epic'] and r['policy'] and r['trace'] and r['accepted'], r
+            page.evaluate("()=>{views();activate('trace');}")
+            page.wait_for_selector('#v_trace #trace_tbl', timeout=5000)
+            page.evaluate("()=>{views();activate('demo');}")
+            page.wait_for_selector('#v_demo', timeout=5000)
+            has = page.evaluate("()=>document.querySelector('#v_demo').textContent.indexOf('Итог спринт-ревью')>=0")
+            assert has, 'sprint review verdict block missing'
+        case('flow: acceptance, class of service, SLE and traceability', t_flow_acceptance)
+
         def t_domain_login_ui():
             r = page.evaluate("""()=>{
               const sp=document.getElementById('lg_spnego');

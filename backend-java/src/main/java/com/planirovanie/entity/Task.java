@@ -32,5 +32,8 @@ public class Task {
     public java.util.Map<String, String> stages;   // manual stage marks for the hierarchy Gantt
     @Convert(converter = StagesConverter.class) @Column(columnDefinition = "text")
     public java.util.Map<String, String> baseline; // baseline plan for the hierarchy Gantt: a, b, at
+    public String cos;      // class of service: Стандарт / Фикс. дата / Срочно / Нематериальное
+    @Convert(converter = StagesConverter.class) @Column(columnDefinition = "text")
+    public java.util.Map<String, String> gates; // stage gate status and exit criterion (DoD / Демо / Релиз)
     @JsonIgnore public Integer ord;
 }

@@ -56,6 +56,7 @@ public class StateService {
     private final FaqRepo faq;
     private final GroomingRepo grooming;
     private final DemoRepo demo;
+    private final SprintReviewRepo reviews;
     private final DailyRepo daily;
     private final VacationRepo vacation;
     private final BirthdayRepo birthdays;
@@ -71,7 +72,8 @@ public class StateService {
                         ReleaseRepo releases, MilestoneRepo milestones, TechDebtRepo techDebt, RiskRepo risks,
                         BugRepo bugs, HolidayRepo calendar, RetroRepo retro, MoodRepo mood, KudosRepo kudos,
                         ExperimentRepo experiments, RadarRepo radar, RiceRepo rice, MoscowRepo moscow,
-                        FaqRepo faq, GroomingRepo grooming, DemoRepo demo, DailyRepo daily, VacationRepo vacation,
+                        FaqRepo faq, GroomingRepo grooming, DemoRepo demo, SprintReviewRepo reviews,
+                        DailyRepo daily, VacationRepo vacation,
                         BirthdayRepo birthdays, DependencyRepo deps, OkrRepo okr, BoardRepo boards,
                         BoardDocRepo boardDoc, SkillRepo skills, AgileMaturityRepo agile,
                         SprintGoalRepo sprintGoals, WsjfRepo wsjf,
@@ -86,7 +88,7 @@ public class StateService {
         this.releases = releases; this.milestones = milestones; this.techDebt = techDebt; this.risks = risks;
         this.bugs = bugs; this.calendar = calendar; this.retro = retro; this.mood = mood; this.kudos = kudos;
         this.experiments = experiments; this.radar = radar; this.rice = rice; this.moscow = moscow;
-        this.faq = faq; this.grooming = grooming; this.demo = demo; this.daily = daily; this.vacation = vacation;
+        this.faq = faq; this.grooming = grooming; this.demo = demo; this.reviews = reviews; this.daily = daily; this.vacation = vacation;
         this.birthdays = birthdays; this.deps = deps;
         this.okr = okr; this.boards = boards; this.boardDoc = boardDoc; this.skills = skills; this.agile = agile;
         this.sprintGoals = sprintGoals; this.wsjf = wsjf;
@@ -136,6 +138,7 @@ public class StateService {
         s.faq = faq.findAllByOrderByOrdAsc();
         s.grooming = grooming.findAllByOrderByOrdAsc();
         s.demo = demo.findAllByOrderByOrdAsc();
+        s.reviews = reviews.findAllByOrderByOrdAsc();
         s.daily = daily.findAllByOrderByOrdAsc();
         s.vacation = vacation.findAllByOrderByOrdAsc();
         s.birthdays = birthdays.findAllByOrderByOrdAsc();
@@ -224,6 +227,7 @@ public class StateService {
         order(s.faq, (e, i) -> { e.pk = null; e.ord = i; });
         order(s.grooming, (e, i) -> { e.pk = null; e.ord = i; });
         order(s.demo, (e, i) -> { e.pk = null; e.ord = i; });
+        order(s.reviews, (e, i) -> { e.pk = null; e.ord = i; });
         order(s.daily, (e, i) -> { e.pk = null; e.ord = i; });
         order(s.vacation, (e, i) -> { e.pk = null; e.ord = i; });
         order(s.birthdays, (e, i) -> { e.pk = null; e.ord = i; });
@@ -273,6 +277,7 @@ public class StateService {
         faq.deleteAllInBatch();        if (s.faq != null)        faq.saveAll(s.faq);
         grooming.deleteAllInBatch();   if (s.grooming != null)   grooming.saveAll(s.grooming);
         demo.deleteAllInBatch();       if (s.demo != null)       demo.saveAll(s.demo);
+        reviews.deleteAllInBatch();    if (s.reviews != null)    reviews.saveAll(s.reviews);
         daily.deleteAllInBatch();      if (s.daily != null)      daily.saveAll(s.daily);
         vacation.deleteAllInBatch();   if (s.vacation != null)   vacation.saveAll(s.vacation);
         birthdays.deleteAllInBatch();  if (s.birthdays != null)  birthdays.saveAll(s.birthdays);

@@ -15,5 +15,6 @@ public class Risk {
     public String mit;
     public String owner;
     public String status;
+    public String roam;    // Resolved / Owned / Accepted / Mitigated — shown on the stream ROAM board
     @JsonIgnore public Integer ord;
 }

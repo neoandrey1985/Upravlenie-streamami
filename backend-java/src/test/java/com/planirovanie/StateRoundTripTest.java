@@ -27,7 +27,7 @@ class StateRoundTripTest {
           "agile":[{"id":"AM-01","framework":"Scrum","dimension":"Definition of Done","level":3,"note":"n"}],
           "sprintGoals":[{"id":"SG-01","sprint":1,"goal":"Запустить MVP","status":"Достигнута"}],
           "wsjf":[{"id":"W-01","task":"T-01","name":"X","bv":8,"tc":5,"rr":3,"jobSize":4}],
-          "tasks":[{"id":"T-01","title":"X","role":"Backend","type":"Задача","est":5,"status":"Готово","sprint":1,"release":"R-1","priority":"Must","dor":"Готова","carried":2,"okr":"KR-1","parent":"E-1","stages":{"ba_s":"2026-07-20","dev_e":"2026-08-06"},"baseline":{"a":"2026-08-03","b":"2026-08-14","at":"2026-09-10"}}],
+          "tasks":[{"id":"T-01","title":"X","role":"Backend","type":"Задача","est":5,"status":"Готово","sprint":1,"release":"R-1","priority":"Must","dor":"Готова","carried":2,"okr":"KR-1","parent":"E-1","cos":"Срочно","stages":{"ba_s":"2026-07-20","dev_e":"2026-08-06"},"baseline":{"a":"2026-08-03","b":"2026-08-14","at":"2026-09-10"},"gates":{"ba":"Пройдены","baVia":"DoD"}}],
           "changeRequests":[{"id":"CR-01","date":"2026-09-10","title":"Добавить SSO","type":"Scope","impact":"+8 SP","requester":"PO","status":"Предложен","note":"n"}],
           "issues":[{"id":"IS-01","date":"2026-09-10","title":"Падение оплаты","priority":"High","owner":"DevOps","status":"Открыта","due":"2026-09-20","resolution":""}],
           "stakeholders":[{"id":"SH-01","name":"Заказчик","role":"Спонсор","power":5,"interest":4,"engageCur":"Нейтральный","engageTarget":"Поддерживающий","strategy":"Регулярные демо"}],
@@ -50,7 +50,9 @@ class StateRoundTripTest {
           "deps":[{"id":"D-01","item":"I","stream":"S","dir":"Мы зависим","status":"Заблокировано","task":"T-01"}],
           "rice":[{"id":"F-01","name":"R","reach":5000,"impact":3,"conf":"100%","effort":40}],
           "calendar":[{"date":"2026-11-04","name":"Праздник"}],
-          "boards":[{"id":"b-all","name":"Все задачи","filter":{"type":"all"},"cols":["To Do","В работе","Готово"],"wip":{"В работе":3}},
+          "risks":[{"name":"Срыв","p":5,"i":4,"mit":"буфер","owner":"A","status":"Открыт","roam":"Owned"}],
+          "reviews":[{"id":"RV-01","sprint":1,"verdict":"Принят","accepted":"T-01","note":"демо"}],
+          "boards":[{"id":"b-all","name":"Все задачи","filter":{"type":"all"},"cols":["To Do","В работе","Готово"],"wip":{"В работе":3},"policy":{"В работе":"критерий выхода"}},
                     {"id":"b-backend","name":"Backend","filter":{"type":"role","value":"Backend"},"cols":["To Do","В работе","Готово"]}],
           "board":{"cam":{"x":80,"y":80,"z":1.5},"items":[
              {"id":"bi1","t":"sticky","x":10,"y":20,"w":160,"h":140,"fill":"#FFE066","text":"Идея","author":"A","votes":2},
@@ -103,6 +105,12 @@ class StateRoundTripTest {
            .andExpect(jsonPath("$.state.tasks[0].stages.dev_e").value("2026-08-06"))
            .andExpect(jsonPath("$.state.tasks[0].baseline.b").value("2026-08-14"))
            .andExpect(jsonPath("$.state.tasks[0].baseline.at").value("2026-09-10"))
+           .andExpect(jsonPath("$.state.tasks[0].cos").value("Срочно"))
+           .andExpect(jsonPath("$.state.tasks[0].gates.ba").value("Пройдены"))
+           .andExpect(jsonPath("$.state.tasks[0].gates.baVia").value("DoD"))
+           .andExpect(jsonPath("$.state.risks[0].roam").value("Owned"))
+           .andExpect(jsonPath("$.state.reviews[0].verdict").value("Принят"))
+           .andExpect(jsonPath("$.state.reviews[0].accepted").value("T-01"))
            .andExpect(jsonPath("$.state.params.stageRoles").value("ba=Product Owner;dev=Backend"))
            .andExpect(jsonPath("$.state.changeRequests[0].type").value("Scope"))
            .andExpect(jsonPath("$.state.issues[0].priority").value("High"))
@@ -145,6 +153,7 @@ class StateRoundTripTest {
            .andExpect(jsonPath("$.state.boards[0].id").value("b-all"))
            .andExpect(jsonPath("$.state.boards[0].filter.type").value("all"))
            .andExpect(jsonPath("$.state.boards[0].wip['В работе']").value(3))
+           .andExpect(jsonPath("$.state.boards[0].policy['В работе']").value("критерий выхода"))
            .andExpect(jsonPath("$.state.boards[1].filter.type").value("role"))
            .andExpect(jsonPath("$.state.boards[1].filter.value").value("Backend"))
            .andExpect(jsonPath("$.state.boards[1].cols[2]").value("Готово"))
