@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.planirovanie.entity.*;
 import java.util.List;
+import java.util.Map;
 
 /** JSON transfer objects matching the front-end ST shape exactly. */
 public final class Dtos {
@@ -19,6 +20,21 @@ public final class Dtos {
         public String goal;
         public Integer sprints;
         public String stageRoles;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class MeetingRec {
+        public Integer sprint;
+        public String url;
+    }
+
+    /** One ritual room. The map key in {@link StateDto#meetings} is the ritual id. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class MeetingRoom {
+        public String provider;
+        public String url;
+        public String host;
+        public List<MeetingRec> rec;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -56,6 +72,7 @@ public final class Dtos {
         public List<Grooming> grooming;
         public List<Demo> demo;
         public List<SprintReview> reviews;
+        public Map<String, MeetingRoom> meetings;
         public List<Daily> daily;
         public List<Vacation> vacation;
         public List<Birthday> birthdays;

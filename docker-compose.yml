@@ -48,6 +48,9 @@ services:
       KERBEROS_DEBUG: ${KERBEROS_DEBUG:-false}
       APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-*}
       APP_WS_ALLOWED_ORIGINS: ${APP_WS_ALLOWED_ORIGINS:-*}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-streams}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-streams-livekit-dev-secret-32b}
+      MEETINGS_RECORDINGS_DIR: /data/recordings
       # Integrations (all optional; off until set). Slack + full Atlassian product suite.
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
@@ -78,6 +81,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - recordings:/data/recordings
     # No published port: the Java API is reached only through nginx (web) on the internal network.
 
   analytics:
@@ -92,13 +97,25 @@ services:
         condition: service_healthy
     # No published port: analytics is reached only through nginx (web) on the internal network.
 
+  livekit:
+    image: livekit/livekit-server:v1.8.4
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      # Signaling stays on nginx :8090 (/rtc). These ports carry the media itself.
+      - "7881:7881"
+      - "7882:7882/udp"
+
   web:
     build: ./frontend
     depends_on:
       - api
       - analytics
+      - livekit
     ports:
-      - "8090:80"     # the only publicly exposed port — open http://localhost:8090
+      - "8090:80"     # the only publicly exposed HTTP port — open http://localhost:8090
 
 volumes:
   pgdata:
+  recordings:

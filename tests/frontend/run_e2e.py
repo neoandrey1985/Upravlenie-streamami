@@ -466,6 +466,34 @@ def main():
             assert has, 'sprint review verdict block missing'
         case('flow: acceptance, class of service, SLE and traceability', t_flow_acceptance)
 
+        def t_meetings():
+            r = page.evaluate("""()=>{
+              const prev=ST.meetings;
+              ST.meetings={};
+              const m=meetBag('daily');
+              m.url='javascript:alert(1)';
+              const bad=meetSafeUrl(m.url);
+              m.url='https://telemost.yandex.ru/j/abc';
+              const ok=meetSafeUrl(m.url);
+              const ag=meetAgenda('daily');
+              const provOk=MEET_PROV.indexOf(m.provider)>=0 && MEET_PROV.indexOf('В приложении')>=0;
+              m.url='';
+              views(); activate('daily');
+              const room=document.querySelector('#v_daily .meet-room');
+              ST.meetings=prev;
+              return {bad:bad, ok:ok.indexOf('https://')===0, agenda:Array.isArray(ag), provOk,
+                room:!!room, join:(()=>{const a=document.querySelector('#v_daily [data-meet-join]');return !!a && getComputedStyle(a).display!=='none';})(),
+                clock:!!document.querySelector('#v_daily [data-meet-clock]'),
+                modal:!!document.getElementById('meetlive')};
+            }""")
+            assert r['bad']=='' and r['ok'] and r['agenda'] and r['provOk'], r
+            assert r['room'] and r['join'] and r['clock'] and r['modal'], r
+            page.evaluate("()=>{views();activate('streampi');}")
+            page.wait_for_selector('#v_streampi .meet-room', timeout=8000)
+            pi = page.evaluate("()=>document.querySelector('#v_streampi .meet-room').textContent.indexOf('Конференция')>=0")
+            assert pi, 'stream PI conference card missing'
+        case('meetings: ritual room on daily and stream PI', t_meetings)
+
         def t_domain_login_ui():
             r = page.evaluate("""()=>{
               const sp=document.getElementById('lg_spnego');

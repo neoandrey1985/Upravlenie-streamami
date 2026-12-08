@@ -52,6 +52,7 @@ class StateRoundTripTest {
           "calendar":[{"date":"2026-11-04","name":"Праздник"}],
           "risks":[{"name":"Срыв","p":5,"i":4,"mit":"буфер","owner":"A","status":"Открыт","roam":"Owned"}],
           "reviews":[{"id":"RV-01","sprint":1,"verdict":"Принят","accepted":"T-01","note":"демо"}],
+          "meetings":{"daily":{"provider":"Телемост","url":"https://telemost.yandex.ru/j/1","host":"A","rec":[{"sprint":1,"url":"https://example.com/rec"}]},"pi":{"provider":"Zoom","url":"https://zoom.example/j"}},
           "boards":[{"id":"b-all","name":"Все задачи","filter":{"type":"all"},"cols":["To Do","В работе","Готово"],"wip":{"В работе":3},"policy":{"В работе":"критерий выхода"}},
                     {"id":"b-backend","name":"Backend","filter":{"type":"role","value":"Backend"},"cols":["To Do","В работе","Готово"]}],
           "board":{"cam":{"x":80,"y":80,"z":1.5},"items":[
@@ -111,6 +112,12 @@ class StateRoundTripTest {
            .andExpect(jsonPath("$.state.risks[0].roam").value("Owned"))
            .andExpect(jsonPath("$.state.reviews[0].verdict").value("Принят"))
            .andExpect(jsonPath("$.state.reviews[0].accepted").value("T-01"))
+           .andExpect(jsonPath("$.state.meetings.daily.provider").value("Телемост"))
+           .andExpect(jsonPath("$.state.meetings.daily.url").value("https://telemost.yandex.ru/j/1"))
+           .andExpect(jsonPath("$.state.meetings.daily.host").value("A"))
+           .andExpect(jsonPath("$.state.meetings.daily.rec[0].sprint").value(1))
+           .andExpect(jsonPath("$.state.meetings.daily.rec[0].url").value("https://example.com/rec"))
+           .andExpect(jsonPath("$.state.meetings.pi").doesNotExist())
            .andExpect(jsonPath("$.state.params.stageRoles").value("ba=Product Owner;dev=Backend"))
            .andExpect(jsonPath("$.state.changeRequests[0].type").value("Scope"))
            .andExpect(jsonPath("$.state.issues[0].priority").value("High"))

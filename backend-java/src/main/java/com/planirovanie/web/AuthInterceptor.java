@@ -24,7 +24,7 @@ import java.util.Optional;
  *   - /api/auth/me, /api/auth/me/password: any authenticated user (own profile only);
  *   - /api/auth/users**: ADMIN only;
  *   - /api/org: reads — any signed-in user, mutations — ADMIN only (stream documents: stream role);
- *   - team-scoped data (/api/state, /api/tasks): the team comes from the X-Team-Id header (or ?team=),
+ *   - team-scoped data (/api/state, /api/tasks, /api/meetings): the team comes from the X-Team-Id header (or ?team=),
  *     access and write rights follow the user's EFFECTIVE role on that team (see {@link OrgService}),
  *     and the request runs in that team's schema ({@link TenantContext}).
  * The resolved {@link UserSession} is exposed to controllers as request attribute "session".
@@ -65,7 +65,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         Optional<UserSession> session = auth.resolve(bearer(req));
         session.ifPresent(s -> req.setAttribute("session", s));
 
-        boolean teamScoped = path.endsWith("/api/state") || path.contains("/api/tasks");
+        boolean teamScoped = path.endsWith("/api/state") || path.contains("/api/tasks") || path.contains("/api/meetings");
 
         if (!enabled) return !teamScoped || enterTeam(req, res, null, method);   // auth disabled (e.g. tests/dev)
 
@@ -112,6 +112,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (writing && !OrgService.canWrite(role)) return deny(res, 403, "forbidden");
         req.setAttribute("team", team.get().id);
         req.setAttribute("teamRole", role);
+        req.setAttribute("teamStreamId", team.get().streamId);
+        // Platform tables live in the default schema. Resolve the stream role before the tenant
+        // switch: a later lookup would open the session in the team's schema and miss them.
+        String streamRole = org.streamRole(s, team.get().streamId);
+        req.setAttribute("streamRole", streamRole == null ? "" : streamRole);
         TenantContext.set(OrgService.tenantOf(team.get()));
         return true;
     }
