@@ -417,9 +417,14 @@ def main():
         def t_support():
             page.evaluate("()=>activate('support')"); page.wait_for_timeout(150)
             r = page.evaluate("""()=>{const c=[...document.querySelectorAll('#v_support .sup-card')];
-              return {titles:c.map(x=>x.querySelector('.sup-t').textContent),
-                      hasAdmin:c.some(x=>/администратор/i.test(x.querySelector('.sup-t').textContent))};}""")
-            assert len(r['titles']) >= 4, 'Support cards missing'
+              const titles=c.map(x=>x.querySelector('.sup-t').textContent);
+              const need=['Быстрый старт','Руководство пользователя','Runbook','Матрица ролей','API-справочник','Release Notes','Презентация','Видео','Excel'];
+              const hit=need.filter(n=>titles.some(t=>t&&t.indexOf(n)>=0));
+              return {titles,hit,n:titles.length,
+                      hasAdmin:titles.some(t=>/администратор/i.test(t||'')),
+                      kit:SUPPORT_DOCS.length};}""")
+            assert r['n'] >= 12 and r['kit'] >= 12, 'Support kit incomplete: ' + str(r)
+            assert len(r['hit']) >= 8, 'Support missing kit cards: ' + str(r)
             assert not r['hasAdmin'], 'Admin guide must NOT be in Support'
         case('support: documents listed, admin guide excluded', t_support)
 
