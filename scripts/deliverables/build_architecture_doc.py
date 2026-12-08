@@ -202,18 +202,18 @@ def main():
         ["Веб-интерфейс (SPA)", "Vanilla JS, один index.html", "UI, офлайн, экспорт", "через nginx :8090"],
         ["nginx (web)", "nginx", "reverse proxy, статика, /docs, сигналинг /rtc", ":8090 — публичный"],
         ["API (api)", "Java 17, Spring Boot", "REST /api/state, авторизация, Flyway, WS, токены комнат и записи ритуалов", "внутренний"],
-        ["LiveKit", "livekit-server", "видеокомнаты ритуалов (сигналинг через /rtc)", "7881/tcp, 7882/udp"],
+        ["LiveKit", "livekit-server", "видеокомнаты ритуалов (сигналинг через /rtc)", "7891/tcp, 7892/udp"],
         ["Analytics", "Python, FastAPI", "движок метрик (/analytics)", "внутренний"],
         ["БД (db)", "PostgreSQL 16", "хранение + журнал/аудит", "внутренний, pgdata"]])
 
     doc.add_heading("2. Архитектура микросервисов", level=1)
-    doc.add_paragraph("Сервисы docker-compose в одной внутренней сети. Наружу открыты web (:8090) и медиапорты LiveKit (7881/tcp, 7882/udp); сигналинг идёт через nginx по пути /rtc.")
+    doc.add_paragraph("Сервисы docker-compose в одной внутренней сети. Наружу открыты web (:8090) и медиапорты LiveKit (7891/tcp, 7892/udp; 7881/7882 занимает «Планирование»); сигналинг идёт через nginx по пути /rtc.")
     img(doc, BUILD / "micro.jpg")
     doc.add_heading("Сервисы", level=2)
     tbl(doc, ["Сервис", "Образ / стек", "Зависит от", "Порт", "Назначение"], [
         ["web", "./frontend (nginx)", "api, analytics, livekit", "8090:80", "SPA, /docs, /rtc, reverse-proxy"],
         ["api", "./backend-java (Spring Boot)", "db (healthy)", "внутр.", "REST, авторизация, Flyway, WS, комнаты ритуалов"],
-        ["livekit", "livekit/livekit-server", "—", "7881/tcp, 7882/udp", "Видеокомнаты; ключ совпадает с LIVEKIT_API_KEY"],
+        ["livekit", "livekit/livekit-server", "—", "7891/tcp, 7892/udp", "Видеокомнаты; ключ совпадает с LIVEKIT_API_KEY"],
         ["analytics", "./analytics-python (FastAPI)", "db (healthy)", "внутр.", "метрики (read-only к БД)"],
         ["db", "postgres:16", "—", "внутр.", "PostgreSQL, pgdata, healthcheck"]])
 

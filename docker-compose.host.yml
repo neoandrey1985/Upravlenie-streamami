@@ -24,7 +24,7 @@ services:
 
   livekit:
     network_mode: host
-    # Host network binds 7880 (signaling, proxied as /rtc), 7881/tcp and 7882/udp on the host.
+    # Host network binds 7880 (signaling, proxied as /rtc), 7891/tcp and 7892/udp on the host.
     # Published ports from the base file are discarded in this mode.
 
   web:
