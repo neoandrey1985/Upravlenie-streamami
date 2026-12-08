@@ -55,6 +55,7 @@ public final class Dtos {
         public List<Faq> faq;
         public List<Grooming> grooming;
         public List<Demo> demo;
+        public List<SprintReview> reviews;
         public List<Daily> daily;
         public List<Vacation> vacation;
         public List<Birthday> birthdays;

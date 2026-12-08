@@ -26,5 +26,8 @@ public class Board {
     @Convert(converter = WipConverter.class)
     @Column(columnDefinition = "text")
     public Map<String, Integer> wip;   // per-column WIP limits
+    @Convert(converter = StagesConverter.class)
+    @Column(columnDefinition = "text")
+    public Map<String, String> policy; // entry/exit policy text per column
     @JsonIgnore public Integer ord;
 }
