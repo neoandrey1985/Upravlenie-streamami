@@ -104,8 +104,9 @@ services:
       - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
     ports:
       # Signaling stays on nginx :8090 (/rtc). These ports carry the media itself.
-      - "7881:7881"
-      - "7882:7882/udp"
+      # 7891/7892, not 7881/7882: that pair is already taken by Planirovanie's LiveKit.
+      - "7891:7891"
+      - "7892:7892/udp"
 
   web:
     build: ./frontend
