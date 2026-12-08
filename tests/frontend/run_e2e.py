@@ -428,6 +428,15 @@ def main():
             assert not r['hasAdmin'], 'Admin guide must NOT be in Support'
         case('support: documents listed, admin guide excluded', t_support)
 
+        def t_domain_login_ui():
+            r = page.evaluate("""()=>{
+              const sp=document.getElementById('lg_spnego');
+              const note=document.getElementById('lg_note');
+              return {sp:!!sp, note:!!note, fn:typeof refreshAuthProviders==='function' && typeof serverSpnegoLogin==='function'};
+            }""")
+            assert r.get('sp') and r.get('note') and r.get('fn'), 'domain login UI missing: ' + str(r)
+        case('auth: domain login dialog has LDAP note and Windows button', t_domain_login_ui)
+
         # ---- 11. Excel export produces a valid workbook ----
         def t_xlsx():
             b64 = page.evaluate("""async()=>{const oc=URL.createObjectURL;let blob=null;

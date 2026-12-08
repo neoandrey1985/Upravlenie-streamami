@@ -38,7 +38,10 @@
   они применяются и к public, и к схеме каждой команды (V13 — `tasks.stages`, `params.stage_roles`;
   V15 — `wiki_spaces` / `wiki_pages`, база знаний команды: пространства → дерево → версии → связи с бэклогом).
 - «Мой профиль»: привязка учётной записи к участнику — `public.app_users.member_name` (платформенная миграция V4,
-  одна на все команды); `PUT /api/auth/me` и `/api/auth/me/password` доступны любой роли (свой профиль).
+ одна на все команды); `PUT /api/auth/me` и `/api/auth/me/password` доступны любой роли (свой профиль).
+ Доменный вход (LDAP и опционально Kerberos) — платформенная миграция V5 (`auth_provider`, `external_dn`):
+ группы каталога задают глобальную роль, назначения стрим/команда остаются в `org_memberships`, пароль доменной
+ учётки в приложении не меняется.
 
 Перенос исправлений из базового проекта: `git fetch upstream && git merge upstream/main`
 (или `git cherry-pick <sha>`), затем `make test`.

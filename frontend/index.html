@@ -899,11 +899,11 @@ body.ro .depc button,body.ro .depm select{display:none}
 </div></div>
 <div class="modal" id="loginmodal"><div class="mbox">
  <h3>Вход в приложение</h3>
- <p class="mnote">Авторизация на сервере. Роль (просмотр / редактор / администратор) определяется учётной записью.</p>
+ <p class="mnote" id="lg_note">Авторизация на сервере. Роль (просмотр / редактор / администратор) определяется учётной записью.</p>
  <label>Пользователь</label><input id="lg_user" type="text" autocomplete="username">
  <label>Пароль</label><input id="lg_pass" type="password" autocomplete="current-password">
  <p class="mnote" id="lg_err" style="color:var(--crit);display:none"></p>
- <div class="mrow"><button class="btn" id="lg_offline">Продолжить офлайн</button><button class="btn primary" id="lg_submit">Войти</button></div>
+ <div class="mrow"><button class="btn" id="lg_offline">Продолжить офлайн</button><button class="btn" id="lg_spnego" style="display:none" title="Integrated Windows Auth (Kerberos/SPNEGO)">Войти через Windows</button><button class="btn primary" id="lg_submit">Войти</button></div>
 </div></div>
 <div class="modal" id="usersmodal"><div class="mbox" style="width:min(640px,94vw)">
  <h3>Пользователи и роли</h3>
@@ -7046,9 +7046,11 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.20.0';const APP_DATE='2026-12-08';
+const APP_VERSION='2.21.0';const APP_DATE='2026-12-08';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+ {v:'2.21.0',date:'2026-12-08',items:[
+   'Доменная аутентификация: LDAP/Active Directory, Kerberos/SPNEGO и гибрид с локальным администратором. Группы AD задают роль VIEWER/EDITOR/ADMIN; доступ к стримам и командам по-прежнему через назначения. Пароль доменной учётки в приложении не меняется.']},
  {v:'2.20.0',date:'2026-12-08',items:[
    'Документация: полный комплект внедрения как в Planirovanie — быстрый старт, runbook, матрица ролей (стрим/команда), импорт/экспорт, API-справочник, сценарий обучения, Release Notes, шпаргалка; расширен раздел Support.']},
  {v:'2.19.0',date:'2026-12-07',items:[
@@ -7417,7 +7419,7 @@ document.getElementById('rst').onclick=()=>{if(!PERM.canAdmin){toast('Тольк
 document.getElementById('themebtn').onclick=()=>{const cur=document.documentElement.getAttribute('data-theme');const sys=matchMedia('(prefers-color-scheme:dark)').matches;const nx=(cur||(sys?'dark':'light'))==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',nx);views();activate(CURV);};
 /* ---------- roles / access modes (UI) ---------- */
 var PERM={role:'viewer',canEdit:false,canAdmin:false};
-var AUTH={mode:'local',token:'',user:null,username:'',role:null,member:''};
+var AUTH={mode:'local',token:'',user:null,username:'',role:null,member:'',provider:'LOCAL'};
 const ROLEMETA={viewer:['👁','Просмотр','только чтение'],editor:['✏️','Редактор','правка данных'],admin:['🛡️','Администратор','полный доступ']};
 function lsGet(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
 function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
@@ -7680,11 +7682,13 @@ function profileView(){const w=document.createElement('div');w.className='md-wra
  h+=`<div class="card"><div class="md-h">Настройки</div><div class="pf-set">`
   +`<button class="btn" data-pf="theme">◐ Тема: ${dark?'тёмная':'светлая'}</button><button class="btn" data-pf="dense">▤ Плотность: ${dense?'компактно':'комфортно'}</button>`
   +`<button class="btn" data-pf="start">🏠 Стартовая страница: ${sv==='dash'?'Дашборд':'Мой день'}</button></div>`
-  +(srv?`<div class="md-st">Смена пароля</div><label class="qc-f"><span>Текущий пароль</span><input type="password" data-pw="old" data-free autocomplete="current-password"></label>`
+  +(srv&&AUTH.provider&&AUTH.provider!=='LOCAL'
+    ?`<div class="md-st">Пароль</div><p class="md-note">Учётная запись домена (${esc(AUTH.provider)}). Пароль меняется в Active Directory, не в приложении.</p><div class="qc-act"><button class="btn" data-pf="logout">⎋ Выйти</button></div>`
+    :(srv?`<div class="md-st">Смена пароля</div><label class="qc-f"><span>Текущий пароль</span><input type="password" data-pw="old" data-free autocomplete="current-password"></label>`
     +`<label class="qc-f"><span>Новый пароль — не короче 8 символов</span><input type="password" data-pw="new" data-free autocomplete="new-password"></label>`
     +`<label class="qc-f"><span>Повторите новый пароль</span><input type="password" data-pw="rep" data-free autocomplete="new-password"></label>`
     +`<div class="qc-act"><button class="btn" data-pf="logout">⎋ Выйти</button><button class="btn primary" data-pf="pw" data-free>Сменить пароль</button></div><p class="md-note" id="pf_pwmsg"></p>`
-   :`<p class="md-note">Смена пароля и вход доступны при работе с сервером.</p>`)+`</div></div>`;
+   :`<p class="md-note">Смена пароля и вход доступны при работе с сервером.</p>`))+`</div></div>`;
  w.innerHTML=h;setTimeout(()=>pfStreamFill(me),0);return w;}
 function profRefresh(){views();activate('profile');}
 async function profPassword(){const box=document.getElementById('prof_root');if(!box)return;const v=k=>(box.querySelector('[data-pw='+k+']')||{}).value||'';
@@ -7694,7 +7698,7 @@ async function profPassword(){const box=document.getElementById('prof_root');if(
  try{const r=await fetch(AUTHAPI+'/me/password',{method:'PUT',headers:hdrs(true),body:JSON.stringify({oldPassword:v('old'),newPassword:v('new')})});
   if(r.status===204){box.querySelectorAll('[data-pw]').forEach(e=>e.value='');msg('Пароль изменён. Другие сеансы этой учётной записи завершены.');toast('Пароль изменён');return;}
   const d=await r.json().catch(()=>({}));
-  msg(r.status===403?'Текущий пароль указан неверно.':r.status===429?'Слишком много попыток — повторите позже.':d.error==='same_password'?'Новый пароль совпадает с текущим.':d.error==='weak_password'?'Новый пароль слишком короткий.':'Не удалось сменить пароль ('+r.status+').');
+  msg(r.status===403?'Текущий пароль указан неверно.':r.status===429?'Слишком много попыток — повторите позже.':d.error==='domain_account'?'Пароль доменной учётной записи меняется в Active Directory.':d.error==='same_password'?'Новый пароль совпадает с текущим.':d.error==='weak_password'?'Новый пароль слишком короткий.':'Не удалось сменить пароль ('+r.status+').');
  }catch(e){msg('Сервер недоступен.');}}
 document.addEventListener('change',e=>{const s=e.target.closest('#prof_root [data-pf=me]');if(!s)return;profSetMe(s.value).then(profRefresh);});
 document.addEventListener('click',e=>{const b=e.target.closest('#prof_root [data-pf]');if(!b||b.tagName==='SELECT')return;const k=b.dataset.pf;
@@ -7794,18 +7798,45 @@ function setSt(txt,cls){const e=document.getElementById('syncst');if(e){e.textCo
 function currentUsername(){return AUTH.username||'';}
 function sessionLost(){AUTH.token='';AUTH.user=null;AUTH.username='';AUTH.role=null;AUTH.member='';lsSet('auth_tk','');SYNC.on=false;setPerm('viewer');updateRoleBtn();applyPerms();setSt('🔒 нужен вход','p-warn');openLogin();}
 /* ---- login / logout / me ---- */
-function openLogin(){const m=document.getElementById('loginmodal');const e=document.getElementById('lg_err');e.style.display='none';document.getElementById('lg_pass').value='';m.classList.add('open');setTimeout(()=>document.getElementById('lg_user').focus(),40);}
+var AUTH_PROVIDERS={local:true,ldap:false,kerberos:false,hybrid:false,localUsers:'all'};
+async function refreshAuthProviders(){
+ try{const r=await fetch(AUTHAPI+'/providers',{cache:'no-store'});if(!r.ok)return AUTH_PROVIDERS;
+  AUTH_PROVIDERS=await r.json();return AUTH_PROVIDERS;}catch(e){return AUTH_PROVIDERS;}
+}
+function openLogin(){const m=document.getElementById('loginmodal');const e=document.getElementById('lg_err');e.style.display='none';document.getElementById('lg_pass').value='';
+ refreshAuthProviders().then(p=>{
+  const note=document.getElementById('lg_note');const sp=document.getElementById('lg_spnego');
+  if(sp)sp.style.display=p.kerberos?'':'none';
+  let t='Авторизация на сервере. Роль определяется учётной записью.';
+  if(p.ldap||p.kerberos){
+   t='Гибридный вход: домен'+(p.ldap?' (LDAP)':'')+(p.kerberos?' / Windows (Kerberos)':'')+
+     '. Локальный администратор сохраняется'+(p.localUsers==='admin-only'?' (только ADMIN)':'')+'. Назначения на стримы и команды задаются отдельно.';
+  }
+  if(note)note.textContent=t;
+ });
+ m.classList.add('open');setTimeout(()=>document.getElementById('lg_user').focus(),40);}
 function closeLogin(){document.getElementById('loginmodal').classList.remove('open');}
-async function serverLogin(u,p){
- const r=await fetch(AUTHAPI+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
- if(!r.ok)throw (r.status===401?'Неверный логин или пароль':'Ошибка сервера ('+r.status+')');
- const d=await r.json();AUTH.token=d.token;AUTH.username=d.username;AUTH.user=d.name||d.username;AUTH.role=d.role;AUTH.member=d.member||'';
+function applyAuthSession(d){
+ AUTH.token=d.token;AUTH.username=d.username;AUTH.user=d.name||d.username;AUTH.role=d.role;AUTH.member=d.member||'';AUTH.provider=d.provider||'LOCAL';
  lsSet('auth_tk',AUTH.token);setPerm(d.role);updateRoleBtn();applyPerms();return d;
+}
+async function serverLogin(u,p,provider){
+ const body={username:u,password:p};if(provider)body.provider=provider;
+ const r=await fetch(AUTHAPI+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!r.ok)throw (r.status===401?'Неверный логин или пароль':(r.status===429?'Слишком много попыток — подождите':('Ошибка сервера ('+r.status+')')));
+ return applyAuthSession(await r.json());
+}
+async function serverSpnegoLogin(){
+ const r=await fetch(AUTHAPI+'/negotiate',{method:'GET',credentials:'include',headers:{'Accept':'application/json'},cache:'no-store'});
+ if(r.status===501)throw 'Kerberos/SPNEGO не настроен на сервере';
+ if(r.status===401)throw 'Нет доменного билета. Откройте сайт с доменного ПК.';
+ if(!r.ok)throw 'Ошибка SPNEGO ('+r.status+')';
+ return applyAuthSession(await r.json());
 }
 async function serverMe(){
  try{const r=await fetch(AUTHAPI+'/me',{headers:hdrs(false),cache:'no-store'});
   if(!r.ok)return false;const d=await r.json();
-  AUTH.username=d.username;AUTH.user=d.name||d.username;AUTH.role=d.role;AUTH.member=d.member||'';setPerm(d.role);updateRoleBtn();applyPerms();return true;
+  AUTH.username=d.username;AUTH.user=d.name||d.username;AUTH.role=d.role;AUTH.member=d.member||'';AUTH.provider=d.provider||AUTH.provider||'LOCAL';setPerm(d.role);updateRoleBtn();applyPerms();return true;
  }catch(e){return false;}
 }
 async function serverLogout(){
@@ -7816,7 +7847,12 @@ async function serverLogout(){
 document.getElementById('lg_submit').onclick=async()=>{
  const u=document.getElementById('lg_user').value.trim(),p=document.getElementById('lg_pass').value;
  if(!u||!p){return;}
- try{await serverLogin(u,p);closeLogin();SYNC.on=true;setSt('🟢 онлайн','p-good');toast('Добро пожаловать, '+AUTH.user);await orgFetch();syncPull(true);}
+ const prov=(AUTH_PROVIDERS.ldap||AUTH_PROVIDERS.kerberos)?'auto':'local';
+ try{await serverLogin(u,p,prov);closeLogin();SYNC.on=true;setSt('🟢 онлайн','p-good');toast('Добро пожаловать, '+AUTH.user);await orgFetch();syncPull(true);}
+ catch(err){const e=document.getElementById('lg_err');e.textContent=err;e.style.display='block';}
+};
+document.getElementById('lg_spnego').onclick=async()=>{
+ try{await serverSpnegoLogin();closeLogin();SYNC.on=true;setSt('🟢 онлайн','p-good');toast('Доменный вход: '+AUTH.user);await orgFetch();syncPull(true);}
  catch(err){const e=document.getElementById('lg_err');e.textContent=err;e.style.display='block';}
 };
 document.getElementById('lg_pass').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('lg_submit').click();});
@@ -8783,7 +8819,7 @@ startAnalytics();setInterval(startAnalytics,30000);
     Пересобирается на каждой загрузке из NAV + DOM (h1/.lede каждого раздела) + TOUR + CHANGELOG,
     поэтому «обучение» помощника происходит само после каждого обновления приложения:
     новый или переименованный раздел, изменённое описание и новая версия подхватываются без правок. */
- const AKA={sgantt:'гант стрима диаграмма ганта стрима фичи стрима команды истории итерации pi межкомандные зависимости стрелки конфликт итерации',hgantt:'режим вида обзор план контроль этапы настроить слои легенда фокус цепочка компактно плотность презентация pptx по эпикам масштаб недели месяцы кварталы к сегодня вехи релизы на шкале фильтр гант поиск только мои колонки перетащить полосу перенести в спринт базовый план сдвиг сроков прогноз завершения загрузка спринтов экспорт png pdf excel резерв стрелки зависимостей связи между задачами предшественник преемник зависит от критический путь конфликт сроков метки этапов бизнес-анализ системный анализ разработка ифт пси выход в прод этапы гант по иерархии иерархический гант диаграмма ганта эпики фичи истории сводная полоса роллап прогресс эпика сроки фичи план факт просрочено',profile:'мой профиль профиль пользователя кто я учётная запись аккаунт пароль сменить пароль мои задачи мои команды мои стримы должность компетенции упоминания настройки тема плотность выйти',myday:'мой день мои задачи стартовая страница блокеры события сегодня',stream:'дашборд стрима обзор стрима сводка команд стрима метрики стрима показатели команд матрица команд срез тренды требует внимания burn-up бернап velocity по итерациям графики стрима',features:'фичи стрима фича wsjf бэклог стрима разбить на истории канбан фич',streampi:'pi планирование инкремента программная доска цели pi предсказуемость межкомандные зависимости',roam:'roam риски стрима resolved owned accepted mitigated',sos:'scrum of scrums скрам скрамов синхронизация команд повестка',smaturity:'зрелость стрима agile зрелость стрима art assessment оценка зрелости рубрика inspect adapt улучшения слабое звено',sysdemo:'system demo системное демо показ стрима приёмка фич отзывы стейкхолдеров',org:'стримы стрим команды оргструктура переключить команду art поток роли доступ создать команду команда управления стрима лидер стрима ит-лидер стрима ит лидер архитектор проектный менеджер должности',dash:'обзор kpi сводка панель главная',statusreport:'статус отчёт доклад сводка',wiki:'вики wiki база знаний confluence страница пространство создать удалить переименовать домашняя страница дерево страниц live-блок markdown версии связи бэклог лента шрифт абзац рисование вставка wysiwyg исходник таблица виджет toolbar ribbon форматирование',portfolio:'портфель проектов программа',
+ const AKA={sgantt:'гант стрима диаграмма ганта стрима фичи стрима команды истории итерации pi межкомандные зависимости стрелки конфликт итерации',hgantt:'режим вида обзор план контроль этапы настроить слои легенда фокус цепочка компактно плотность презентация pptx по эпикам масштаб недели месяцы кварталы к сегодня вехи релизы на шкале фильтр гант поиск только мои колонки перетащить полосу перенести в спринт базовый план сдвиг сроков прогноз завершения загрузка спринтов экспорт png pdf excel резерв стрелки зависимостей связи между задачами предшественник преемник зависит от критический путь конфликт сроков метки этапов бизнес-анализ системный анализ разработка ифт пси выход в прод этапы гант по иерархии иерархический гант диаграмма ганта эпики фичи истории сводная полоса роллап прогресс эпика сроки фичи план факт просрочено',profile:'мой профиль профиль пользователя кто я учётная запись аккаунт пароль сменить пароль домен ldap active directory kerberos windows вход мои задачи мои команды мои стримы должность компетенции упоминания настройки тема плотность выйти',myday:'мой день мои задачи стартовая страница блокеры события сегодня',stream:'дашборд стрима обзор стрима сводка команд стрима метрики стрима показатели команд матрица команд срез тренды требует внимания burn-up бернап velocity по итерациям графики стрима',features:'фичи стрима фича wsjf бэклог стрима разбить на истории канбан фич',streampi:'pi планирование инкремента программная доска цели pi предсказуемость межкомандные зависимости',roam:'roam риски стрима resolved owned accepted mitigated',sos:'scrum of scrums скрам скрамов синхронизация команд повестка',smaturity:'зрелость стрима agile зрелость стрима art assessment оценка зрелости рубрика inspect adapt улучшения слабое звено',sysdemo:'system demo системное демо показ стрима приёмка фич отзывы стейкхолдеров',org:'стримы стрим команды оргструктура переключить команду art поток роли доступ создать команду команда управления стрима лидер стрима ит-лидер стрима ит лидер архитектор проектный менеджер должности',dash:'обзор kpi сводка панель главная',statusreport:'статус отчёт доклад сводка',wiki:'вики wiki база знаний confluence страница пространство создать удалить переименовать домашняя страница дерево страниц live-блок markdown версии связи бэклог лента шрифт абзац рисование вставка wysiwyg исходник таблица виджет toolbar ribbon форматирование',portfolio:'портфель проектов программа',
   roadmap:'дорожная карта план спринтов график спринтов',quarters:'кварталы квартальный план',sprintGoals:'цель спринта обязательство ценность',
   kanban:'канбан доска статусы колонки карточки',board:'холст схемы стикеры мозговой штурм whiteboard рисование шаблоны ретро swot lean canvas карточки задач виджеты метрики отмена группировка мини-карта голосование презентация показ комментарии упоминания блок-схема майнд-карта mind map таблица дорожки swimlane',okr:'цели ключевые результаты objectives key results',
   backlog:'бэклог задачи список работ',wbs:'иерархия работ декомпозиция эпик фича история роллап',storymap:'карта историй активности',
