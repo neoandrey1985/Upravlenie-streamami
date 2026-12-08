@@ -1,8 +1,8 @@
 ﻿# Update the Windows Dropbox clone of Upravlenie-streamami to origin/main
 # and rebuild the stack so a browser can open http://127.0.0.1:8090/
 #
-# Save this file on the Desktop (NOT inside the git clone), then run:
-#   powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\update_windows.ps1"
+# Run from any folder:
+#   powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Dropbox\Upravlenie-streamami\scripts\update_windows.ps1"
 #
 # Steps:
 #   1. Find %USERPROFILE%\Dropbox\Upravlenie-streamami
@@ -10,6 +10,7 @@
 #   3. Stop a stack previously started WITH docker-compose.host.yml
 #   4. Build and start ONLY docker-compose.yml, which publishes port 8090
 #   5. Wait until the page APP_VERSION matches frontend\index.html
+#   6. Wait until /api/health answers. nginx serves the page before Java is up.
 #
 # Never pass docker-compose.host.yml to "up" on Windows. Docker Desktop does
 # not expose that host-network port to the Windows browser, so
@@ -157,9 +158,23 @@ if ($served -ne $version) {
   Fail "The page did not serve version $version. See: docker compose logs api"
 }
 
-$health = & curl.exe -fsS --max-time 8 http://127.0.0.1:8090/api/health
-if ($LASTEXITCODE -ne 0) {
-  Fail 'The UI opened, but /api/health did not answer. See: docker compose logs api'
+Say '--- 5. Wait for http://127.0.0.1:8090/api/health (up to 3 min) ---'
+Say 'The page is static and opens before the Java API finishes starting.'
+$healthDeadline = (Get-Date).AddMinutes(3)
+$health = $null
+do {
+  $health = & curl.exe -fsS --max-time 8 http://127.0.0.1:8090/api/health 2>$null
+  if ($LASTEXITCODE -eq 0 -and $health) { break }
+  $health = $null
+  Say '  API is still starting, waiting...'
+  Start-Sleep -Seconds 4
+} while ((Get-Date) -lt $healthDeadline)
+
+if (-not $health) {
+  Say ''
+  Say 'Last log lines from api:'
+  & docker compose --project-directory $script:RepoRoot -f (Join-Path $script:RepoRoot 'docker-compose.yml') logs --tail 40 api
+  Fail 'The page is already the new version and the stack was left running, but /api/health did not answer within 3 minutes. See: docker compose logs api'
 }
 
 Say ''
