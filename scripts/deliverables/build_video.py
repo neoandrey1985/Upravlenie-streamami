@@ -62,14 +62,29 @@ FIT_BOARD = """()=>{const w=document.querySelector('#v_board .brd-wrap');if(!w)r
  const mm=document.getElementById('brd-mini');if(mm)mm.style.display='none';
  brdFit();const t=document.getElementById('toast');if(t)t.classList.remove('show');}"""
 
-FONT_DIR = pathlib.Path(r"C:/Windows/Fonts")
-def font(name, size):
-    for cand in (name, "segoeui.ttf", "arial.ttf"):
-        p = FONT_DIR / cand
-        if p.exists():
-            return ImageFont.truetype(str(p), size)
-    return ImageFont.load_default()
-F_TITLE, F_BODY, F_BADGE = font("segoeuib.ttf", 46), font("segoeui.ttf", 30), font("segoeuib.ttf", 24)
+# Segoe UI на Windows. На Linux — Liberation Sans / DejaVu / Noto (в них есть кириллица).
+# Pillow load_default() кириллицу не рисует: подпись видео превращается в квадраты.
+FONT_ROOTS = (
+    pathlib.Path(r"C:/Windows/Fonts"),
+    pathlib.Path("/usr/share/fonts/truetype/liberation"),
+    pathlib.Path("/usr/share/fonts/truetype/liberation2"),
+    pathlib.Path("/usr/share/fonts/truetype/dejavu"),
+    pathlib.Path("/usr/share/fonts/truetype/noto"),
+)
+FONT_FILES = {
+    True: ("segoeuib.ttf", "arialbd.ttf", "LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf", "NotoSans-Bold.ttf"),
+    False: ("segoeui.ttf", "arial.ttf", "LiberationSans-Regular.ttf", "DejaVuSans.ttf", "NotoSans-Regular.ttf"),
+}
+
+def font(size, bold=False):
+    for root in FONT_ROOTS:
+        for name in FONT_FILES[bold]:
+            path = root / name
+            if path.is_file():
+                return ImageFont.truetype(str(path), size)
+    raise SystemExit("Нет шрифта с кириллицей для подписей видео (Segoe UI, Liberation Sans, DejaVu или Noto Sans).")
+
+F_TITLE, F_BODY, F_BADGE = font(46, True), font(30, False), font(24, True)
 
 
 def wrap(draw, text, fnt, maxw):
