@@ -29,7 +29,23 @@ services:
       # APP_ADMIN_PASSWORD (or a random password printed in `docker compose logs api`).
       # Set AUTH_SEED_DEFAULTS=true ONLY for a throwaway local demo.
       AUTH_SEED_DEFAULTS: ${AUTH_SEED_DEFAULTS:-false}
+      AUTH_LOCAL_USERS: ${AUTH_LOCAL_USERS:-all}
       APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      LDAP_URL: ${LDAP_URL:-}
+      LDAP_BASE_DN: ${LDAP_BASE_DN:-}
+      LDAP_USER_DN_PATTERN: ${LDAP_USER_DN_PATTERN:-}
+      LDAP_USER_SEARCH_FILTER: ${LDAP_USER_SEARCH_FILTER:-}
+      LDAP_BIND_DN: ${LDAP_BIND_DN:-}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      LDAP_DOMAIN: ${LDAP_DOMAIN:-}
+      LDAP_GROUP_ADMIN: ${LDAP_GROUP_ADMIN:-}
+      LDAP_GROUP_EDITOR: ${LDAP_GROUP_EDITOR:-}
+      LDAP_GROUP_VIEWER: ${LDAP_GROUP_VIEWER:-}
+      LDAP_DEFAULT_ROLE: ${LDAP_DEFAULT_ROLE:-VIEWER}
+      KERBEROS_SPN: ${KERBEROS_SPN:-}
+      KERBEROS_KEYTAB: ${KERBEROS_KEYTAB:-}
+      KERBEROS_KRB5_CONF: ${KERBEROS_KRB5_CONF:-}
+      KERBEROS_DEBUG: ${KERBEROS_DEBUG:-false}
       APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-*}
       APP_WS_ALLOWED_ORIGINS: ${APP_WS_ALLOWED_ORIGINS:-*}
       # Integrations (all optional; off until set). Slack + full Atlassian product suite.
