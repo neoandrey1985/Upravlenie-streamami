@@ -22,6 +22,11 @@ services:
       DB_URL_PY: postgresql+psycopg2://streams:${DB_PASSWORD:-streams}@127.0.0.1:5432/streams
     # Uvicorn listens on 8000 (see analytics Dockerfile CMD).
 
+  livekit:
+    network_mode: host
+    # Host network binds 7880 (signaling, proxied as /rtc), 7881/tcp and 7882/udp on the host.
+    # Published ports from the base file are discarded in this mode.
+
   web:
     network_mode: host
     # ports: ignored under network_mode:host — nginx.host.conf listens on 8090.

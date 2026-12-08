@@ -61,6 +61,7 @@ PURPOSE = {
  "grooming": ("Церемонии", "Груминг бэклога"),
  "demo": ("Церемонии", "Журнал показов демо"),
  "sprint_reviews": ("Церемонии", "Вердикт спринт-ревью: одно решение на спринт и список принятых задач"),
+ "meetings": ("Церемонии", "Комната ритуала команды: провайдер, ссылка, ведущий и записи по спринтам (дэйли, груминг, демо, ретро). Комната PI — в документе стрима"),
  "retro": ("Церемонии", "Ретроспективы и action items"),
  "mood": ("Церемонии", "Настроение команды"),
  "kudos": ("Церемонии", "Благодарности"),
@@ -199,18 +200,20 @@ def main():
     doc.add_heading("Компоненты", level=2)
     tbl(doc, ["Компонент", "Технология", "Роль", "Доступ"], [
         ["Веб-интерфейс (SPA)", "Vanilla JS, один index.html", "UI, офлайн, экспорт", "через nginx :8090"],
-        ["nginx (web)", "nginx", "reverse proxy, статика, /docs", ":8090 — публичный"],
-        ["API (api)", "Java 17, Spring Boot", "REST /api/state, авторизация, Flyway, WS, интеграции", "внутренний"],
+        ["nginx (web)", "nginx", "reverse proxy, статика, /docs, сигналинг /rtc", ":8090 — публичный"],
+        ["API (api)", "Java 17, Spring Boot", "REST /api/state, авторизация, Flyway, WS, токены комнат и записи ритуалов", "внутренний"],
+        ["LiveKit", "livekit-server", "видеокомнаты ритуалов (сигналинг через /rtc)", "7881/tcp, 7882/udp"],
         ["Analytics", "Python, FastAPI", "движок метрик (/analytics)", "внутренний"],
         ["БД (db)", "PostgreSQL 16", "хранение + журнал/аудит", "внутренний, pgdata"]])
 
     doc.add_heading("2. Архитектура микросервисов", level=1)
-    doc.add_paragraph("Четыре сервиса docker-compose в одной внутренней сети; наружу открыт только web (:8090).")
+    doc.add_paragraph("Сервисы docker-compose в одной внутренней сети. Наружу открыты web (:8090) и медиапорты LiveKit (7881/tcp, 7882/udp); сигналинг идёт через nginx по пути /rtc.")
     img(doc, BUILD / "micro.jpg")
     doc.add_heading("Сервисы", level=2)
     tbl(doc, ["Сервис", "Образ / стек", "Зависит от", "Порт", "Назначение"], [
-        ["web", "./frontend (nginx)", "api, analytics", "8090:80", "SPA, /docs, reverse-proxy"],
-        ["api", "./backend-java (Spring Boot)", "db (healthy)", "внутр.", "REST, авторизация, Flyway, WS, интеграции"],
+        ["web", "./frontend (nginx)", "api, analytics, livekit", "8090:80", "SPA, /docs, /rtc, reverse-proxy"],
+        ["api", "./backend-java (Spring Boot)", "db (healthy)", "внутр.", "REST, авторизация, Flyway, WS, комнаты ритуалов"],
+        ["livekit", "livekit/livekit-server", "—", "7881/tcp, 7882/udp", "Видеокомнаты; ключ совпадает с LIVEKIT_API_KEY"],
         ["analytics", "./analytics-python (FastAPI)", "db (healthy)", "внутр.", "метрики (read-only к БД)"],
         ["db", "postgres:16", "—", "внутр.", "PostgreSQL, pgdata, healthcheck"]])
 
@@ -225,7 +228,9 @@ def main():
              "V8": "цели спринтов и WSJF", "V9": "WIP, DoR, scope-лог, OKR-связь", "V10": "пакеты PM + иерархия работ (WBS)",
              "V11": "Team Health Check, деплои и инциденты (DORA)", "V12": "диаграмма Исикавы (категории и причины)",
              "V13": "этапы задач (tasks.stages) и роли этапов в params", "V14": "базовый план задач (tasks.baseline)",
-             "V15": "база знаний команды (wiki_spaces, wiki_pages)"}
+             "V15": "база знаний команды (wiki_spaces, wiki_pages)",
+             "V16": "класс обслуживания, ворота этапов, политика колонок, ROAM и вердикт спринт-ревью",
+             "V17": "комнаты ритуалов команды (meetings): провайдер, ссылка, ведущий, записи по спринтам"}
     tbl(doc, ["Версия", "Что добавляет"], [[v, MDESC.get(v, "")] for v in migr])
     doc.add_heading("Платформа стримов и команд", level=2)
     doc.add_paragraph("Платформенные таблицы живут только в схеме public и мигрируются отдельно (db/platform, история "
@@ -251,6 +256,7 @@ def main():
                  "SPA ↔ API: GET/PUT /api/state (полный снимок команды из заголовка X-Team-Id, блокировка версии).",
                  "SPA ↔ API: /api/org — стримы, команды, роли; /api/org/streams/{id}/doc — документ стрима.",
                  "SPA ↔ API: WebSocket /ws/board?team=<id> — доска в реальном времени, отдельная комната у каждой команды.",
+                 "SPA ↔ LiveKit: браузер получает JWT у /api/meetings/token и подключается к ws(s)://<хост> (nginx проксирует /rtc). Запись ритуала хранится отдельно для команды или стрима.",
                  "SPA → Analytics: /analytics — метрики выбранной команды (тот же токен и X-Team-Id).",
                  "API → PostgreSQL (CRUD + Flyway); Analytics → PostgreSQL (чтение).",
                  "API → внешние (исходящие): Atlassian (Jira, Confluence, Opsgenie, Bitbucket, Trello, JSM, Bamboo, Statuspage), Slack."]:

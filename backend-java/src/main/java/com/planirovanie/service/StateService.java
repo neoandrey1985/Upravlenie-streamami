@@ -8,7 +8,10 @@ import com.planirovanie.repo.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Assembles and persists the whole application state across all tables. */
 @Service
@@ -57,6 +60,7 @@ public class StateService {
     private final GroomingRepo grooming;
     private final DemoRepo demo;
     private final SprintReviewRepo reviews;
+    private final MeetingRepo meetings;
     private final DailyRepo daily;
     private final VacationRepo vacation;
     private final BirthdayRepo birthdays;
@@ -73,7 +77,7 @@ public class StateService {
                         BugRepo bugs, HolidayRepo calendar, RetroRepo retro, MoodRepo mood, KudosRepo kudos,
                         ExperimentRepo experiments, RadarRepo radar, RiceRepo rice, MoscowRepo moscow,
                         FaqRepo faq, GroomingRepo grooming, DemoRepo demo, SprintReviewRepo reviews,
-                        DailyRepo daily, VacationRepo vacation,
+                        MeetingRepo meetings, DailyRepo daily, VacationRepo vacation,
                         BirthdayRepo birthdays, DependencyRepo deps, OkrRepo okr, BoardRepo boards,
                         BoardDocRepo boardDoc, SkillRepo skills, AgileMaturityRepo agile,
                         SprintGoalRepo sprintGoals, WsjfRepo wsjf,
@@ -88,7 +92,7 @@ public class StateService {
         this.releases = releases; this.milestones = milestones; this.techDebt = techDebt; this.risks = risks;
         this.bugs = bugs; this.calendar = calendar; this.retro = retro; this.mood = mood; this.kudos = kudos;
         this.experiments = experiments; this.radar = radar; this.rice = rice; this.moscow = moscow;
-        this.faq = faq; this.grooming = grooming; this.demo = demo; this.reviews = reviews; this.daily = daily; this.vacation = vacation;
+        this.faq = faq; this.grooming = grooming; this.demo = demo; this.reviews = reviews; this.meetings = meetings; this.daily = daily; this.vacation = vacation;
         this.birthdays = birthdays; this.deps = deps;
         this.okr = okr; this.boards = boards; this.boardDoc = boardDoc; this.skills = skills; this.agile = agile;
         this.sprintGoals = sprintGoals; this.wsjf = wsjf;
@@ -139,6 +143,7 @@ public class StateService {
         s.grooming = grooming.findAllByOrderByOrdAsc();
         s.demo = demo.findAllByOrderByOrdAsc();
         s.reviews = reviews.findAllByOrderByOrdAsc();
+        s.meetings = meetingMap();
         s.daily = daily.findAllByOrderByOrdAsc();
         s.vacation = vacation.findAllByOrderByOrdAsc();
         s.birthdays = birthdays.findAllByOrderByOrdAsc();
@@ -278,6 +283,7 @@ public class StateService {
         grooming.deleteAllInBatch();   if (s.grooming != null)   grooming.saveAll(s.grooming);
         demo.deleteAllInBatch();       if (s.demo != null)       demo.saveAll(s.demo);
         reviews.deleteAllInBatch();    if (s.reviews != null)    reviews.saveAll(s.reviews);
+        replaceMeetings(s.meetings);
         daily.deleteAllInBatch();      if (s.daily != null)      daily.saveAll(s.daily);
         vacation.deleteAllInBatch();   if (s.vacation != null)   vacation.saveAll(s.vacation);
         birthdays.deleteAllInBatch();  if (s.birthdays != null)  birthdays.saveAll(s.birthdays);
@@ -310,5 +316,56 @@ public class StateService {
         m.version = current + 1;
         meta.save(m);
         return m.version;
+    }
+
+    private Map<String, MeetingRoom> meetingMap() {
+        Map<String, MeetingRoom> map = new LinkedHashMap<>();
+        for (Meeting row : meetings.findAllByOrderByOrdAsc()) {
+            if (row.ritual == null || !MeetingService.TEAM_RITUALS.contains(row.ritual)) continue;
+            MeetingRoom room = new MeetingRoom();
+            room.provider = row.provider;
+            room.url = row.url;
+            room.host = row.host;
+            room.rec = readRec(row.rec);
+            map.put(row.ritual, room);
+        }
+        return map;
+    }
+
+    private void replaceMeetings(Map<String, MeetingRoom> incoming) {
+        meetings.deleteAllInBatch();
+        if (incoming == null) return;
+        int i = 0;
+        for (String ritual : List.of("daily", "grooming", "demo", "retro")) {
+            MeetingRoom room = incoming.get(ritual);
+            if (room == null) continue;
+            Meeting row = new Meeting();
+            row.ritual = ritual;
+            row.provider = clip(room.provider, 64);
+            row.url = clip(room.url, 2000);
+            row.host = clip(room.host, 255);
+            try { row.rec = room.rec == null ? "[]" : mapper.writeValueAsString(room.rec); }
+            catch (Exception e) { row.rec = "[]"; }
+            row.ord = i++;
+            meetings.save(row);
+        }
+    }
+
+    private List<MeetingRec> readRec(String raw) {
+        if (raw == null || raw.isBlank()) return new ArrayList<>();
+        try {
+            MeetingRec[] rows = mapper.readValue(raw, MeetingRec[].class);
+            List<MeetingRec> out = new ArrayList<>();
+            if (rows != null) for (MeetingRec r : rows) if (r != null) out.add(r);
+            return out;
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
+    private static String clip(String value, int max) {
+        if (value == null) return null;
+        String s = value.trim();
+        return s.length() <= max ? s : s.substring(0, max);
     }
 }
