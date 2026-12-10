@@ -128,5 +128,31 @@ class MeetingTest {
         mvc.perform(get("/api/meetings/recordings/not-a-recording.txt")
                         .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
                 .andExpect(status().isBadRequest());
+
+        JsonNode custom = om.readTree(mvc.perform(get("/api/meetings/token").param("room", "cmeet01")
+                        .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertTrue(payload(custom.get("token").asText()).contains("\"room\":\"t-t1-cmeet01\""));
+        assertTrue(custom.get("canPublish").asBoolean());
+        JsonNode held = om.readTree(mvc.perform(get("/api/meetings/token").param("room", "cmeet01").param("publish", "0")
+                        .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertFalse(held.get("canPublish").asBoolean());
+        mvc.perform(get("/api/meetings/token").param("room", "../etc")
+                        .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
+                .andExpect(status().isBadRequest());
+
+        JsonNode customFile = om.readTree(mvc.perform(multipart("/api/meetings/recordings")
+                        .file(file).param("ritual", "cmeet01").param("sprint", "1")
+                        .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String customName = customFile.get("name").asText();
+        assertTrue(customName.startsWith("cmeet01-s1-") && customName.endsWith(".webm"), customName);
+        mvc.perform(get("/api/meetings/recordings/" + customName)
+                        .header("Authorization", "Bearer " + admin).header("X-Team-Id", other))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/meetings/recordings/" + customName)
+                        .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
+                .andExpect(status().isOk());
     }
 }

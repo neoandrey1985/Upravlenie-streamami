@@ -20,5 +20,8 @@ public class Meeting {
     @Column(length = 2000) public String url;
     public String host;
     @Column(name = "rec", length = 16000) public String rec;
+    @Column(name = "allow_rec") public Boolean allowRec;
+    @Column(name = "rec_share") public Boolean recShare;
+    @Column(name = "wait_host") public Boolean waitHost;
     @JsonIgnore public Integer ord;
 }
