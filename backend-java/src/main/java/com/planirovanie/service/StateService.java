@@ -61,6 +61,8 @@ public class StateService {
     private final DemoRepo demo;
     private final SprintReviewRepo reviews;
     private final MeetingRepo meetings;
+    private final ConfRoomRepo confRooms;
+    private final ConfPrefsRepo confPrefs;
     private final DailyRepo daily;
     private final VacationRepo vacation;
     private final BirthdayRepo birthdays;
@@ -77,7 +79,8 @@ public class StateService {
                         BugRepo bugs, HolidayRepo calendar, RetroRepo retro, MoodRepo mood, KudosRepo kudos,
                         ExperimentRepo experiments, RadarRepo radar, RiceRepo rice, MoscowRepo moscow,
                         FaqRepo faq, GroomingRepo grooming, DemoRepo demo, SprintReviewRepo reviews,
-                        MeetingRepo meetings, DailyRepo daily, VacationRepo vacation,
+                        MeetingRepo meetings, ConfRoomRepo confRooms, ConfPrefsRepo confPrefs,
+                        DailyRepo daily, VacationRepo vacation,
                         BirthdayRepo birthdays, DependencyRepo deps, OkrRepo okr, BoardRepo boards,
                         BoardDocRepo boardDoc, SkillRepo skills, AgileMaturityRepo agile,
                         SprintGoalRepo sprintGoals, WsjfRepo wsjf,
@@ -92,7 +95,8 @@ public class StateService {
         this.releases = releases; this.milestones = milestones; this.techDebt = techDebt; this.risks = risks;
         this.bugs = bugs; this.calendar = calendar; this.retro = retro; this.mood = mood; this.kudos = kudos;
         this.experiments = experiments; this.radar = radar; this.rice = rice; this.moscow = moscow;
-        this.faq = faq; this.grooming = grooming; this.demo = demo; this.reviews = reviews; this.meetings = meetings; this.daily = daily; this.vacation = vacation;
+        this.faq = faq; this.grooming = grooming; this.demo = demo; this.reviews = reviews; this.meetings = meetings;
+        this.confRooms = confRooms; this.confPrefs = confPrefs; this.daily = daily; this.vacation = vacation;
         this.birthdays = birthdays; this.deps = deps;
         this.okr = okr; this.boards = boards; this.boardDoc = boardDoc; this.skills = skills; this.agile = agile;
         this.sprintGoals = sprintGoals; this.wsjf = wsjf;
@@ -144,6 +148,8 @@ public class StateService {
         s.demo = demo.findAllByOrderByOrdAsc();
         s.reviews = reviews.findAllByOrderByOrdAsc();
         s.meetings = meetingMap();
+        s.rooms = roomList();
+        s.meetPrefs = readPrefs();
         s.daily = daily.findAllByOrderByOrdAsc();
         s.vacation = vacation.findAllByOrderByOrdAsc();
         s.birthdays = birthdays.findAllByOrderByOrdAsc();
@@ -284,6 +290,8 @@ public class StateService {
         demo.deleteAllInBatch();       if (s.demo != null)       demo.saveAll(s.demo);
         reviews.deleteAllInBatch();    if (s.reviews != null)    reviews.saveAll(s.reviews);
         replaceMeetings(s.meetings);
+        if (s.rooms != null) replaceRooms(s.rooms);
+        if (s.meetPrefs != null) replacePrefs(s.meetPrefs);
         daily.deleteAllInBatch();      if (s.daily != null)      daily.saveAll(s.daily);
         vacation.deleteAllInBatch();   if (s.vacation != null)   vacation.saveAll(s.vacation);
         birthdays.deleteAllInBatch();  if (s.birthdays != null)  birthdays.saveAll(s.birthdays);
@@ -327,6 +335,9 @@ public class StateService {
             room.url = row.url;
             room.host = row.host;
             room.rec = readRec(row.rec);
+            room.allowRec = row.allowRec == null ? Boolean.TRUE : row.allowRec;
+            room.recShare = row.recShare == null ? Boolean.TRUE : row.recShare;
+            room.wait = row.waitHost == null ? Boolean.FALSE : row.waitHost;
             map.put(row.ritual, room);
         }
         return map;
@@ -344,6 +355,9 @@ public class StateService {
             row.provider = clip(room.provider, 64);
             row.url = clip(room.url, 2000);
             row.host = clip(room.host, 255);
+            row.allowRec = room.allowRec == null ? Boolean.TRUE : room.allowRec;
+            row.recShare = room.recShare == null ? Boolean.TRUE : room.recShare;
+            row.waitHost = room.wait == null ? Boolean.FALSE : room.wait;
             try { row.rec = room.rec == null ? "[]" : mapper.writeValueAsString(room.rec); }
             catch (Exception e) { row.rec = "[]"; }
             row.ord = i++;
@@ -361,6 +375,72 @@ public class StateService {
         } catch (Exception e) {
             return new ArrayList<>();
         }
+    }
+
+    private List<ConfRoomDto> roomList() {
+        long now = System.currentTimeMillis();
+        List<ConfRoomDto> out = new ArrayList<>();
+        for (ConfRoom row : confRooms.findAllByOrderByOrdAsc()) {
+            if (!MeetingService.customId(row.id)) continue;
+            if ("instant".equals(row.mode) && row.exp != null && row.exp > 0 && row.exp <= now) continue;
+            ConfRoomDto room = new ConfRoomDto();
+            room.id = row.id;
+            room.title = row.title;
+            room.mode = row.mode;
+            room.host = row.host;
+            room.sprint = row.sprint;
+            room.allowRec = row.allowRec == null ? Boolean.TRUE : row.allowRec;
+            room.recShare = row.recShare == null ? Boolean.TRUE : row.recShare;
+            room.wait = row.waitHost == null ? Boolean.FALSE : row.waitHost;
+            room.exp = row.exp;
+            room.rec = readRec(row.rec);
+            out.add(room);
+        }
+        return out;
+    }
+
+    private void replaceRooms(List<ConfRoomDto> incoming) {
+        confRooms.deleteAllInBatch();
+        if (incoming == null) return;
+        long now = System.currentTimeMillis();
+        int i = 0;
+        for (ConfRoomDto room : incoming) {
+            if (room == null || !MeetingService.customId(room.id)) continue;
+            String mode = "instant".equals(room.mode) ? "instant" : "saved";
+            if ("instant".equals(mode) && room.exp != null && room.exp > 0 && room.exp <= now) continue;
+            String title = clip(room.title, 200);
+            if (title == null || title.isEmpty()) continue;
+            ConfRoom row = new ConfRoom();
+            row.id = room.id;
+            row.title = title;
+            row.mode = mode;
+            row.host = clip(room.host, 255);
+            row.sprint = room.sprint;
+            row.allowRec = room.allowRec == null ? Boolean.TRUE : room.allowRec;
+            row.recShare = room.recShare == null ? Boolean.TRUE : room.recShare;
+            row.waitHost = room.wait == null ? Boolean.FALSE : room.wait;
+            row.exp = room.exp;
+            try { row.rec = room.rec == null ? "[]" : mapper.writeValueAsString(room.rec); }
+            catch (Exception e) { row.rec = "[]"; }
+            row.ord = i++;
+            confRooms.save(row);
+        }
+    }
+
+    private MeetPrefs readPrefs() {
+        return confPrefs.findById(1).map(row -> {
+            if (row.data == null || row.data.isBlank()) return null;
+            try { return mapper.readValue(row.data, MeetPrefs.class); }
+            catch (Exception e) { return null; }
+        }).orElse(null);
+    }
+
+    private void replacePrefs(MeetPrefs prefs) {
+        ConfPrefs row = confPrefs.findById(1).orElseGet(() -> { ConfPrefs n = new ConfPrefs(); n.id = 1; return n; });
+        try { row.data = mapper.writeValueAsString(prefs); }
+        catch (Exception e) { return; }
+        if (row.data != null && row.data.length() > 4000) return;
+        confPrefs.save(row);
     }
 
     private static String clip(String value, int max) {

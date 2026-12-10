@@ -33,26 +33,32 @@ public class MeetingController {
     }
 
     @GetMapping("/token")
-    public Map<String, Object> token(@RequestParam String ritual, HttpServletRequest req) {
+    public Map<String, Object> token(@RequestParam(required = false) String ritual,
+                                     @RequestParam(required = false) String room,
+                                     @RequestParam(defaultValue = "1") String publish,
+                                     HttpServletRequest req) {
         UserSession session = session(req);
         String teamId = attr(req, "team");
         String streamId = attr(req, "teamStreamId");
-        boolean stream = "pi".equals(ritual);
+        String custom = MeetingService.customId(room) ? room : (MeetingService.customId(ritual) ? ritual : null);
+        boolean stream = custom == null && "pi".equals(ritual);
         String role = roleOf(req, stream ? "streamRole" : "teamRole");
-        boolean publish = "EDITOR".equals(role) || "ADMIN".equals(role);
+        boolean canPublish = !"0".equals(publish) && ("EDITOR".equals(role) || "ADMIN".equals(role));
         boolean admin = "ADMIN".equals(role);
         String identity = session == null || session.username == null || session.username.isBlank() ? "guest" : session.username;
-        String room;
+        String live;
         try {
-            room = MeetingService.roomName(stream, stream ? streamId : teamId, ritual);
+            live = custom != null
+                    ? MeetingService.customRoomName(teamId, custom)
+                    : MeetingService.roomName(stream, stream ? streamId : teamId, ritual);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown ritual");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown room");
         }
-        String jwt = meetings.token(room, identity, identity, publish, admin);
+        String jwt = meetings.token(live, identity, identity, canPublish, admin);
         return Map.of(
                 "token", jwt,
-                "room", room,
-                "canPublish", publish,
+                "room", live,
+                "canPublish", canPublish,
                 "canAdmin", admin,
                 "identity", identity);
     }
@@ -63,7 +69,7 @@ public class MeetingController {
                                       @RequestParam("file") MultipartFile file,
                                       HttpServletRequest req) throws Exception {
         try {
-            MeetingService.checkRitual(ritual);
+            MeetingService.checkRoomId(ritual);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown ritual");
         }

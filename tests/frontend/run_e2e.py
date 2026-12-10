@@ -494,6 +494,33 @@ def main():
             assert pi, 'stream PI conference card missing'
         case('meetings: ritual room on daily and stream PI', t_meetings)
 
+        def t_conferences_section():
+            r = page.evaluate("""()=>{
+              const prev=ST.rooms;
+              ST.rooms=[
+                {id:'cplan01',title:'Планёрка команды',mode:'saved',host:'',sprint:0,allowRec:true,recShare:true,wait:false,exp:0,rec:[]},
+                {id:'cold01',title:'Старая',mode:'instant',exp:1,rec:[]}
+              ];
+              const left=confRooms().map(x=>x.id);
+              const pol=meetPolicy('daily');
+              const pi=meetPolicy('pi');
+              views(); activate('conferences');
+              const root=document.querySelector('#v_conferences');
+              const text=root?root.textContent:'';
+              const join=root&&root.querySelector('.conf-card .btn.primary');
+              ST.rooms=prev;
+              return {left:left.join(','), pol:!!(pol&&pol.ritual&&pol.title), pi:!!(pi&&pi.id==='pi'),
+                vks:text.indexOf('ВКС')>=0, saved:text.indexOf('Планёрка команды')>=0, gone:text.indexOf('Старая')<0,
+                join:!!join && getComputedStyle(join).display!=='none',
+                gallery:!!document.getElementById('ml_view_gallery'),
+                chat:!!document.getElementById('ml_chat'),
+                bg:!!document.getElementById('ml_lobby_bg')};
+            }""")
+            assert r['left']=='cplan01', r
+            assert r['pol'] and r['pi'] and r['vks'] and r['saved'] and r['gone'], r
+            assert r['join'] and r['gallery'] and r['chat'] and r['bg'], r
+        case('conferences: section lists VKS and saved rooms', t_conferences_section)
+
         def t_domain_login_ui():
             r = page.evaluate("""()=>{
               const sp=document.getElementById('lg_spnego');

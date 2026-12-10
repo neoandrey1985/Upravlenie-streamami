@@ -44,11 +44,27 @@ public class MeetingService {
         }
     }
 
+    /** User-created room id: `c` plus 4–24 lowercase letters or digits. */
+    public static boolean customId(String id) {
+        return id != null && id.matches("c[a-z0-9]{4,24}");
+    }
+
+    public static void checkRoomId(String id) {
+        if (id != null && (RITUALS.contains(id) || customId(id))) return;
+        throw new IllegalArgumentException("unknown room");
+    }
+
     /** Room name is scoped so two teams (or two streams) never share a LiveKit room. */
     public static String roomName(boolean stream, String scopeId, String ritual) {
         checkRitual(ritual);
         if (stream != "pi".equals(ritual)) throw new IllegalArgumentException("unknown ritual");
         return (stream ? "s-" : "t-") + safeId(scopeId) + "-" + ritual;
+    }
+
+    /** A saved or instant room belongs to one team. */
+    public static String customRoomName(String teamId, String roomId) {
+        if (!customId(roomId)) throw new IllegalArgumentException("unknown room");
+        return "t-" + safeId(teamId) + "-" + roomId;
     }
 
     public static String safeId(String id) {
@@ -91,9 +107,11 @@ public class MeetingService {
     }
 
     public static boolean recordingNameOk(String name) {
-        if (name == null || !name.matches("[a-z]+-s\\d+-\\d+\\.webm")) return false;
+        if (name == null || !name.matches("[a-z0-9]+-s\\d+-\\d+\\.webm")) return false;
         int cut = name.indexOf("-s");
-        return cut > 0 && RITUALS.contains(name.substring(0, cut));
+        if (cut <= 0) return false;
+        String id = name.substring(0, cut);
+        return RITUALS.contains(id) || customId(id);
     }
 
     public static String ritualOfRecording(String name) {

@@ -35,6 +35,38 @@ public final class Dtos {
         public String url;
         public String host;
         public List<MeetingRec> rec;
+        public Boolean allowRec;
+        public Boolean recShare;
+        public Boolean wait;
+    }
+
+    /** Saved or instant room of the conferences section. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class ConfRoomDto {
+        public String id;
+        public String title;
+        public String mode;
+        public String host;
+        public Integer sprint;
+        public Boolean allowRec;
+        public Boolean recShare;
+        public Boolean wait;
+        public Long exp;
+        public List<MeetingRec> rec;
+    }
+
+    /** How the team enters an in-app room: devices, zoom and background. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class MeetPrefs {
+        public Boolean micOn;
+        public Boolean camOn;
+        public Boolean mirror;
+        public Boolean noise;
+        public String camId;
+        public String micId;
+        public String spkId;
+        public Integer zoom;
+        public String bg;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -73,6 +105,8 @@ public final class Dtos {
         public List<Demo> demo;
         public List<SprintReview> reviews;
         public Map<String, MeetingRoom> meetings;
+        public List<ConfRoomDto> rooms;
+        public MeetPrefs meetPrefs;
         public List<Daily> daily;
         public List<Vacation> vacation;
         public List<Birthday> birthdays;
