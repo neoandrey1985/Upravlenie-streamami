@@ -70,11 +70,33 @@ function Read-AppVersion([string]$IndexPath) {
   return $null
 }
 
+function Invoke-CurlQuiet([string[]]$CurlArgs) {
+  # Windows PowerShell 5.1 turns curl stderr into a terminating error while
+  # ErrorActionPreference is Stop, and 2>$null does not stop that. A 502
+  # while Java is still starting must not abort the wait.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $output = & curl.exe @CurlArgs 2>&1
+  } catch {
+    $output = @()
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+  $script:CurlExit = $LASTEXITCODE
+  $lines = New-Object System.Collections.Generic.List[string]
+  foreach ($item in @($output)) {
+    if ($item -is [System.Management.Automation.ErrorRecord]) { continue }
+    [void]$lines.Add([string]$item)
+  }
+  return ($lines -join "`n")
+}
+
 function Get-ServedPage {
   $tmp = Join-Path $env:TEMP 'streamami-index.html'
   if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
-  & curl.exe -fsS --max-time 8 -o $tmp http://127.0.0.1:8090/ 2>$null
-  if ($LASTEXITCODE -ne 0) { return $null }
+  Invoke-CurlQuiet @('-fsS', '--max-time', '8', '-o', $tmp, 'http://127.0.0.1:8090/') | Out-Null
+  if ($script:CurlExit -ne 0) { return $null }
   if (-not (Test-Path -LiteralPath $tmp)) { return $null }
   return (Get-Content -LiteralPath $tmp -Raw -Encoding UTF8)
 }
@@ -163,8 +185,8 @@ Say 'The page is static and opens before the Java API finishes starting.'
 $healthDeadline = (Get-Date).AddMinutes(3)
 $health = $null
 do {
-  $health = & curl.exe -fsS --max-time 8 http://127.0.0.1:8090/api/health 2>$null
-  if ($LASTEXITCODE -eq 0 -and $health) { break }
+  $health = Invoke-CurlQuiet @('-fsS', '--max-time', '8', 'http://127.0.0.1:8090/api/health')
+  if ($script:CurlExit -eq 0 -and $health) { break }
   $health = $null
   Say '  API is still starting, waiting...'
   Start-Sleep -Seconds 4
