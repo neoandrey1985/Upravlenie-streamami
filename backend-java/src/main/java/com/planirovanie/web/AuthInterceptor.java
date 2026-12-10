@@ -69,6 +69,10 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         if (!enabled) return !teamScoped || enterTeam(req, res, null, method);   // auth disabled (e.g. tests/dev)
 
+        // Guest deep link: a LiveKit token for one team, without a planner session.
+        if (session.isEmpty() && "GET".equals(method) && path.endsWith("/api/meetings/token")) {
+            return enterGuest(req, res);
+        }
         if (session.isEmpty()) return deny(res, 401, "unauthorized");
         if (teamScoped) return enterTeam(req, res, session.get(), method);
 
@@ -118,6 +122,20 @@ public class AuthInterceptor implements HandlerInterceptor {
         String streamRole = org.streamRole(s, team.get().streamId);
         req.setAttribute("streamRole", streamRole == null ? "" : streamRole);
         TenantContext.set(OrgService.tenantOf(team.get()));
+        return true;
+    }
+
+    /** Join link without a session. The room name stays scoped to the team in the link. */
+    private boolean enterGuest(HttpServletRequest req, HttpServletResponse res) throws Exception {
+        String id = req.getHeader("X-Team-Id");
+        if (id == null || id.isBlank()) id = req.getParameter("team");
+        if (id == null || id.isBlank()) return deny(res, 404, "team_not_found");
+        Optional<OrgTeam> team = org.team(id);
+        if (team.isEmpty()) return deny(res, 404, "team_not_found");
+        req.setAttribute("team", team.get().id);
+        req.setAttribute("teamRole", "GUEST");
+        req.setAttribute("teamStreamId", team.get().streamId);
+        req.setAttribute("streamRole", "");
         return true;
     }
 

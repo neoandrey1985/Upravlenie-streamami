@@ -61,8 +61,17 @@ class MeetingTest {
 
     @Test
     void tokenMatchesRoleAndRecordingStaysInsideTheTeam() throws Exception {
-        mvc.perform(get("/api/meetings/token").param("ritual", "daily").header("X-Team-Id", "t1"))
-                .andExpect(status().isUnauthorized());
+        JsonNode guest = om.readTree(mvc.perform(get("/api/meetings/token").param("ritual", "daily")
+                        .param("name", "Гость Анна").header("X-Team-Id", "t1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String guestClaim = payload(guest.get("token").asText());
+        assertTrue(guestClaim.contains("\"room\":\"t-t1-daily\""), guestClaim);
+        assertTrue(guest.get("guest").asBoolean());
+        assertTrue(guest.get("canPublish").asBoolean());
+        assertFalse(guest.get("canAdmin").asBoolean());
+        assertTrue(guestClaim.contains("\"name\":\"Гость Анна\""), guestClaim);
+        mvc.perform(get("/api/meetings/token").param("ritual", "daily"))
+                .andExpect(status().isNotFound());
 
         String viewer = login("viewer", "viewer123");
         JsonNode view = om.readTree(mvc.perform(get("/api/meetings/token").param("ritual", "daily")
@@ -81,6 +90,16 @@ class MeetingTest {
         assertTrue(edClaim.contains("\"room\":\"s-s1-pi\""), edClaim);
         assertTrue(edClaim.contains("\"canPublish\":true"), edClaim);
         assertTrue(ed.get("canPublish").asBoolean());
+        assertFalse(ed.get("canAdmin").asBoolean());
+        JsonNode hostEd = om.readTree(mvc.perform(get("/api/meetings/token").param("ritual", "daily").param("host", "1")
+                        .header("Authorization", "Bearer " + editor).header("X-Team-Id", "t1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertTrue(hostEd.get("canAdmin").asBoolean());
+        JsonNode hostView = om.readTree(mvc.perform(get("/api/meetings/token").param("ritual", "daily").param("host", "1")
+                        .header("Authorization", "Bearer " + viewer).header("X-Team-Id", "t1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertFalse(hostView.get("canAdmin").asBoolean());
+        assertFalse(hostView.get("canPublish").asBoolean());
 
         String admin = login("admin", "admin123");
         JsonNode ad = om.readTree(mvc.perform(get("/api/meetings/token").param("ritual", "demo")

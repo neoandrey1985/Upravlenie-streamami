@@ -22,5 +22,6 @@ public class ConfRoom {
     @Column(name = "wait_host") public Boolean waitHost;
     public Long exp;
     @Column(length = 16000) public String rec;
+    @Column(length = 16000) public String extra;
     @JsonIgnore public Integer ord;
 }

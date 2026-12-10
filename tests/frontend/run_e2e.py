@@ -511,14 +511,18 @@ def main():
               ST.rooms=prev;
               return {left:left.join(','), pol:!!(pol&&pol.ritual&&pol.title), pi:!!(pi&&pi.id==='pi'),
                 vks:text.indexOf('ВКС')>=0, saved:text.indexOf('Планёрка команды')>=0, gone:text.indexOf('Старая')<0,
-                join:!!join && getComputedStyle(join).display!=='none',
+                join:!!join && getComputedStyle(join).display!=='none' && (join.getAttribute('href')||'').indexOf('?meet=')>=0,
+                agenda:text.indexOf('Повестка')>=0 && text.indexOf('Авто')>=0,
                 gallery:!!document.getElementById('ml_view_gallery'),
                 chat:!!document.getElementById('ml_chat'),
+                hand:!!document.getElementById('ml_hand'),
+                poll:!!document.getElementById('ml_poll'),
+                halls:!!document.getElementById('ml_breakout'),
                 bg:!!document.getElementById('ml_lobby_bg')};
             }""")
             assert r['left']=='cplan01', r
             assert r['pol'] and r['pi'] and r['vks'] and r['saved'] and r['gone'], r
-            assert r['join'] and r['gallery'] and r['chat'] and r['bg'], r
+            assert r['join'] and r['agenda'] and r['gallery'] and r['chat'] and r['hand'] and r['poll'] and r['halls'] and r['bg'], r
         case('conferences: section lists VKS and saved rooms', t_conferences_section)
 
         def t_domain_login_ui():

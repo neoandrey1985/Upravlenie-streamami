@@ -38,6 +38,16 @@ public final class Dtos {
         public Boolean allowRec;
         public Boolean recShare;
         public Boolean wait;
+        public Boolean needHost;
+        public Boolean webinar;
+        public Boolean passGuests;
+        public String pass;
+        public String agendaMode;
+        public List<String> agenda;
+        public com.fasterxml.jackson.databind.JsonNode schedule;
+        public com.fasterxml.jackson.databind.JsonNode protocol;
+        public com.fasterxml.jackson.databind.JsonNode chat;
+        public com.fasterxml.jackson.databind.JsonNode polls;
     }
 
     /** Saved or instant room of the conferences section. */
@@ -51,6 +61,16 @@ public final class Dtos {
         public Boolean allowRec;
         public Boolean recShare;
         public Boolean wait;
+        public Boolean needHost;
+        public Boolean webinar;
+        public Boolean passGuests;
+        public String pass;
+        public String agendaMode;
+        public List<String> agenda;
+        public com.fasterxml.jackson.databind.JsonNode schedule;
+        public com.fasterxml.jackson.databind.JsonNode protocol;
+        public com.fasterxml.jackson.databind.JsonNode chat;
+        public com.fasterxml.jackson.databind.JsonNode polls;
         public Long exp;
         public List<MeetingRec> rec;
     }
@@ -62,6 +82,9 @@ public final class Dtos {
         public Boolean camOn;
         public Boolean mirror;
         public Boolean noise;
+        public Boolean lowCpu;
+        public Boolean e2ee;
+        public String e2eeKey;
         public String camId;
         public String micId;
         public String spkId;

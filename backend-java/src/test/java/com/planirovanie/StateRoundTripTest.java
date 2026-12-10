@@ -52,9 +52,9 @@ class StateRoundTripTest {
           "calendar":[{"date":"2026-11-04","name":"Праздник"}],
           "risks":[{"name":"Срыв","p":5,"i":4,"mit":"буфер","owner":"A","status":"Открыт","roam":"Owned"}],
           "reviews":[{"id":"RV-01","sprint":1,"verdict":"Принят","accepted":"T-01","note":"демо"}],
-          "meetings":{"daily":{"provider":"Телемост","url":"https://telemost.yandex.ru/j/1","host":"A","rec":[{"sprint":1,"url":"https://example.com/rec"}]},"pi":{"provider":"Zoom","url":"https://zoom.example/j"}},
-          "rooms":[{"id":"cmeet01","title":"Планёрка","mode":"saved","host":"A","sprint":2,"allowRec":true,"recShare":false,"wait":true,"exp":0,"rec":[]},{"id":"cexp01","title":"Старая","mode":"instant","exp":1}],
-          "meetPrefs":{"micOn":false,"camOn":true,"mirror":true,"noise":true,"zoom":120,"bg":"none"},
+          "meetings":{"daily":{"provider":"Телемост","url":"https://telemost.yandex.ru/j/1","host":"A","rec":[{"sprint":1,"url":"https://example.com/rec"}],"needHost":true,"webinar":false,"pass":"секрет","agendaMode":"manual","agenda":["Пункт 1","Пункт 2"]},"pi":{"provider":"Zoom","url":"https://zoom.example/j"}},
+          "rooms":[{"id":"cmeet01","title":"Планёрка","mode":"saved","host":"A","sprint":2,"allowRec":true,"recShare":false,"wait":true,"exp":0,"rec":[],"webinar":true,"passGuests":true},{"id":"cexp01","title":"Старая","mode":"instant","exp":1}],
+          "meetPrefs":{"micOn":false,"camOn":true,"mirror":true,"noise":true,"lowCpu":true,"zoom":120,"bg":"none"},
           "boards":[{"id":"b-all","name":"Все задачи","filter":{"type":"all"},"cols":["To Do","В работе","Готово"],"wip":{"В работе":3},"policy":{"В работе":"критерий выхода"}},
                     {"id":"b-backend","name":"Backend","filter":{"type":"role","value":"Backend"},"cols":["To Do","В работе","Готово"]}],
           "board":{"cam":{"x":80,"y":80,"z":1.5},"items":[
@@ -126,6 +126,13 @@ class StateRoundTripTest {
            .andExpect(jsonPath("$.state.rooms[0].title").value("Планёрка"))
            .andExpect(jsonPath("$.state.rooms[0].wait").value(true))
            .andExpect(jsonPath("$.state.rooms[0].recShare").value(false))
+           .andExpect(jsonPath("$.state.meetings.daily.needHost").value(true))
+           .andExpect(jsonPath("$.state.meetings.daily.pass").value("секрет"))
+           .andExpect(jsonPath("$.state.meetings.daily.agendaMode").value("manual"))
+           .andExpect(jsonPath("$.state.meetings.daily.agenda[1]").value("Пункт 2"))
+           .andExpect(jsonPath("$.state.rooms[0].webinar").value(true))
+           .andExpect(jsonPath("$.state.rooms[0].passGuests").value(true))
+           .andExpect(jsonPath("$.state.meetPrefs.lowCpu").value(true))
            .andExpect(jsonPath("$.state.meetPrefs.micOn").value(false))
            .andExpect(jsonPath("$.state.meetPrefs.zoom").value(120))
            .andExpect(jsonPath("$.state.params.stageRoles").value("ba=Product Owner;dev=Backend"))
