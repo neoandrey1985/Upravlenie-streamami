@@ -29,6 +29,9 @@ STREAM_VIEWS = {"org", "stream", "features", "streampi", "roam", "sos", "sysdemo
 
 # Демо-сцены для шагов TOUR с полем shot (встроенный тур их не строит — он не меняет доску пользователя).
 SCENES = {
+ "conferences": """()=>{setPerm('editor');if(typeof updateRoleBtn==='function')updateRoleBtn();applyPerms();
+  ST.rooms=[{id:'cplan01',title:'Планёрка команды',mode:'saved',host:'Анна',sprint:0,allowRec:true,recShare:true,wait:false,exp:0,rec:[]}];
+  views();activate('conferences');}""",
  "board": """()=>{setPerm('editor');applyPerms();views();activate('board');
   ST.board.items=[];ST.board.session={};brdHistReset();const c=brdCam();c.x=0;c.y=0;c.z=1;brdInsertTemplate('ssc');
   const fr=brdItems().filter(x=>x.t==='frame'&&!/Ретро/.test(x.title||''));
