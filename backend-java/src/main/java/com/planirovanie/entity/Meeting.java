@@ -23,5 +23,7 @@ public class Meeting {
     @Column(name = "allow_rec") public Boolean allowRec;
     @Column(name = "rec_share") public Boolean recShare;
     @Column(name = "wait_host") public Boolean waitHost;
+    /** Agenda, password, webinar, schedule, chat and protocol — not the standing columns. */
+    @Column(length = 16000) public String extra;
     @JsonIgnore public Integer ord;
 }

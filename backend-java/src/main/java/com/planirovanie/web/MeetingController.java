@@ -19,7 +19,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /** In-app ritual rooms: a LiveKit token and a recording stored for the current team or its stream. */
 @RestController
@@ -36,6 +38,8 @@ public class MeetingController {
     public Map<String, Object> token(@RequestParam(required = false) String ritual,
                                      @RequestParam(required = false) String room,
                                      @RequestParam(defaultValue = "1") String publish,
+                                     @RequestParam(defaultValue = "0") String host,
+                                     @RequestParam(required = false) String name,
                                      HttpServletRequest req) {
         UserSession session = session(req);
         String teamId = attr(req, "team");
@@ -43,9 +47,23 @@ public class MeetingController {
         String custom = MeetingService.customId(room) ? room : (MeetingService.customId(ritual) ? ritual : null);
         boolean stream = custom == null && "pi".equals(ritual);
         String role = roleOf(req, stream ? "streamRole" : "teamRole");
-        boolean canPublish = !"0".equals(publish) && ("EDITOR".equals(role) || "ADMIN".equals(role));
-        boolean admin = "ADMIN".equals(role);
-        String identity = session == null || session.username == null || session.username.isBlank() ? "guest" : session.username;
+        boolean guest = session == null;
+        boolean held = "0".equals(publish);
+        boolean editorish = "EDITOR".equals(role) || "ADMIN".equals(role);
+        // A signed-in viewer stays an observer. A guest may publish until the host holds them.
+        boolean canPublish = !held && (guest || editorish);
+        boolean wantHost = "1".equals(host) || "true".equalsIgnoreCase(host);
+        boolean admin = "ADMIN".equals(role) || (wantHost && editorish);
+        String display = cleanName(name);
+        String identity;
+        if (!guest && session.username != null && !session.username.isBlank()) {
+            identity = session.username;
+            if (display.isBlank()) display = identity;
+        } else {
+            String slug = display.isBlank() ? "guest" : slug(display);
+            identity = "guest-" + slug + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+            if (display.isBlank()) display = "Гость";
+        }
         String live;
         try {
             live = custom != null
@@ -54,13 +72,15 @@ public class MeetingController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown room");
         }
-        String jwt = meetings.token(live, identity, identity, canPublish, admin);
+        String jwt = meetings.token(live, identity, display, canPublish, admin);
         return Map.of(
                 "token", jwt,
                 "room", live,
                 "canPublish", canPublish,
                 "canAdmin", admin,
-                "identity", identity);
+                "identity", identity,
+                "name", display,
+                "guest", guest);
     }
 
     @PostMapping(value = "/recordings", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -129,5 +149,22 @@ public class MeetingController {
     private static UserSession session(HttpServletRequest req) {
         Object s = req.getAttribute("session");
         return s instanceof UserSession us ? us : null;
+    }
+
+    private static String cleanName(String name) {
+        if (name == null) return "";
+        String s = name.trim().replaceAll("\\s+", " ");
+        if (s.length() > 40) s = s.substring(0, 40).trim();
+        return s;
+    }
+
+    private static String slug(String name) {
+        String s = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9а-яё]+", "-");
+        s = s.replaceAll("^-+|-+$", "");
+        if (s.isBlank()) s = "guest";
+        if (s.length() > 24) s = s.substring(0, 24);
+        s = s.replaceAll("[^a-z0-9-]", "x");
+        if (s.isBlank() || s.matches("-+")) s = "guest";
+        return s;
     }
 }

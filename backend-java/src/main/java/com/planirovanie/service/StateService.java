@@ -338,6 +338,7 @@ public class StateService {
             room.allowRec = row.allowRec == null ? Boolean.TRUE : row.allowRec;
             room.recShare = row.recShare == null ? Boolean.TRUE : row.recShare;
             room.wait = row.waitHost == null ? Boolean.FALSE : row.waitHost;
+            applyExtra(room, row.extra);
             map.put(row.ritual, room);
         }
         return map;
@@ -358,6 +359,7 @@ public class StateService {
             row.allowRec = room.allowRec == null ? Boolean.TRUE : room.allowRec;
             row.recShare = room.recShare == null ? Boolean.TRUE : room.recShare;
             row.waitHost = room.wait == null ? Boolean.FALSE : room.wait;
+            row.extra = extraJson(room);
             try { row.rec = room.rec == null ? "[]" : mapper.writeValueAsString(room.rec); }
             catch (Exception e) { row.rec = "[]"; }
             row.ord = i++;
@@ -392,6 +394,7 @@ public class StateService {
             room.allowRec = row.allowRec == null ? Boolean.TRUE : row.allowRec;
             room.recShare = row.recShare == null ? Boolean.TRUE : row.recShare;
             room.wait = row.waitHost == null ? Boolean.FALSE : row.waitHost;
+            applyExtra(room, row.extra);
             room.exp = row.exp;
             room.rec = readRec(row.rec);
             out.add(room);
@@ -419,6 +422,7 @@ public class StateService {
             row.allowRec = room.allowRec == null ? Boolean.TRUE : room.allowRec;
             row.recShare = room.recShare == null ? Boolean.TRUE : room.recShare;
             row.waitHost = room.wait == null ? Boolean.FALSE : room.wait;
+            row.extra = extraJson(room);
             row.exp = room.exp;
             try { row.rec = room.rec == null ? "[]" : mapper.writeValueAsString(room.rec); }
             catch (Exception e) { row.rec = "[]"; }
@@ -441,6 +445,33 @@ public class StateService {
         catch (Exception e) { return; }
         if (row.data != null && row.data.length() > 4000) return;
         confPrefs.save(row);
+    }
+
+    /** Overlay agenda, password and the other conference fields stored beside the standing columns. */
+    private void applyExtra(Object target, String raw) {
+        if (raw == null || raw.isBlank()) return;
+        try { mapper.readerForUpdating(target).readValue(raw); }
+        catch (Exception ignored) { /* a broken extra blob must not drop the standing columns */ }
+    }
+
+    private String extraJson(Object room) {
+        try {
+            Map<String, Object> extra = new LinkedHashMap<>();
+            var tree = mapper.valueToTree(room);
+            for (String key : List.of("needHost", "webinar", "passGuests", "pass", "agendaMode", "agenda", "schedule", "protocol", "chat", "polls")) {
+                JsonNode value = tree.get(key);
+                if (value != null && !value.isNull()) extra.put(key, value);
+            }
+            if (extra.isEmpty()) return null;
+            String json = mapper.writeValueAsString(extra);
+            if (json.length() <= 16000) return json;
+            extra.remove("chat");
+            extra.remove("protocol");
+            json = mapper.writeValueAsString(extra);
+            return json.length() <= 16000 ? json : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static String clip(String value, int max) {
