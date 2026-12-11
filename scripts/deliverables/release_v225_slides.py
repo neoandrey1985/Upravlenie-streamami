@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Обновляет слайд «Раздел «Конференции»» под v2.25.0.
 
-Тот же слайд, что в v2.24.0: новый текст и снимок. Строка в «Итог» заменяется.
+Тот же слайд, что в v2.24.0: новый текст и снимок.
+Слайд «Итог» не меняется: там общий обзор без номеров версий.
 Затем: python scripts/deliverables/sync_served_docs.py
 """
 import importlib.util
@@ -19,9 +20,6 @@ base.BODY = [
     "•  Пароль, вебинар, зал ожидания, соведущий. Гость входит по ссылке с командой.",
     "•  Реакции, закреп, опросы в протокол, сессионные залы, расшифровка и чат.",
 ]
-base.ITOG_EXTRA = "•  Конференции v2.25: новая вкладка, повестка, пароль, вебинар, опросы и залы"
-
-
 def main():
     prs = base.Presentation(str(base.DECK))
     existing = next((s for s in prs.slides if base.title_equals(s, base.TITLE)), None)
@@ -29,12 +27,6 @@ def main():
         raise SystemExit("slide missing: " + base.TITLE)
     pics = base.fill(existing)
     base.move_before_closing(prs)
-    itog = next(s for s in prs.slides if base.title_equals(s, "Итог"))
-    body = next(sh for sh in base.texts(itog) if sh.text_frame.text.strip().startswith("•"))
-    lines = [ln.strip() for ln in body.text_frame.text.splitlines() if ln.strip()]
-    lines = [ln for ln in lines if not ln.startswith("•  Раздел «Конференции»") and not ln.startswith("•  Конференции v2.25")]
-    lines.append(base.ITOG_EXTRA)
-    base.set_paras(body, lines)
     # Title-slide version line, if the deck carries one.
     for slide in prs.slides:
         for sh in slide.shapes:

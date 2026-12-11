@@ -25,9 +25,6 @@ BODY = [
     "•  В комнате: галерея или спикер, чат, участники, фон и запись.",
     "•  «Присоединиться» видно в режиме просмотра. Камеру включает редактор.",
 ]
-ITOG_EXTRA = "•  Раздел «Конференции»: свои комнаты, галерея, чат и фон; ВКС — та же комната"
-
-
 def texts(slide):
     return [sh for sh in slide.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
 
@@ -142,12 +139,7 @@ def main():
         pics = fill(existing)
         print("updated", TITLE, "picture", pics)
     move_before_closing(prs)
-    itog = next(s for s in prs.slides if title_equals(s, "Итог"))
-    body = next(sh for sh in texts(itog) if sh.text_frame.text.strip().startswith("•"))
-    lines = [ln.strip() for ln in body.text_frame.text.splitlines() if ln.strip()]
-    if not any(ln.startswith("•  Раздел «Конференции»") for ln in lines):
-        lines.append(ITOG_EXTRA)
-        set_paras(body, lines)
+    # «Итог» — общий обзор без номеров версий, как до 2.24. Новые выпуски туда не дописываются.
     prs.save(str(DECK))
     print("slides", len(prs.slides), "closing", title_equals(prs.slides[-1], "Итог"))
 
