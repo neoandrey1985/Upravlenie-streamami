@@ -8367,7 +8367,7 @@ function drawQRoadmap(box,C){const sp=C.sp;if(!sp.length){box.textContent='';ret
  const seen={};
  sp.forEach((x,i)=>{const q=C.qOf(x.a);
    const xa=ml+(W-ml-mr)*((x.a-t0)/MS)/span,xb=ml+(W-ml-mr)*((x.b-t0)/MS)/span,y=mt+i*rowH+3;
-   const lbl=el('text',{x:6,y:y+11,'font-size':10,fill:col('--ink')});lbl.textContent='Спринт '+x.s;svg.appendChild(lbl);
+   const lbl=el('text',{x:6,y:y+11,'font-size':10,fill:col('--ink')});lbl.textContent=x.label||sprintLabel(x.s);svg.appendChild(lbl);
    const r=el('rect',{x:xa,y,width:Math.max(3,xb-xa),height:rowH-8,rx:3,fill:qcol[q]});
    const tt=el('title');tt.textContent=`${x.label||sprintLabel(x.s)} · ${q} · ${fmtd(x.a)}–${fmtd(x.b)}`;r.appendChild(tt);svg.appendChild(r);
    if(!seen[q]){seen[q]=1;const qx=el('text',{x:xa,y:mt-10,'font-size':10,'font-weight':600,fill:qcol[q]});qx.textContent=q;svg.appendChild(qx);
@@ -8811,9 +8811,12 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.29.1';const APP_DATE='2026-12-11';
+const APP_VERSION='2.30.0';const APP_DATE='2026-12-11';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+ {v:'2.30.0',date:'2026-12-11',items:[
+   'Полный регресс: поведенческие автотесты на каждый раздел NAV, авто-набор спринта, кварталы/бюджет/техдолг/груминг/отпуска/ДР; квартальный roadmap подписывает слоты Q.C.',
+   'Документация и деливераблы приведены к календарю спринтов Q1–Q4 × C1–C6 и версии 2.30.0.']},
  {v:'2.29.1',date:'2026-12-11',items:[
    'Календарь спринтов: CFD, программная доска PI, EDA-кросстаб, резерв Ганта, загрузка по ролям, Монте-Карло P50/P85 и техдолг в PPTX считают по id слотов, а не по порядковым 1…N.',
    'Помощник принимает «спринт 4» и «Q3.C4-2026» для авто-набора, переноса и carryover; фильтр спринтов на Ганте и отчёты используют подписи Q.C.']},

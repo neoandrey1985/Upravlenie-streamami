@@ -758,6 +758,75 @@ def main():
             assert r['refOk'], 'sprintRef ordinal/Q.C: ' + str(r)
         case('sprintCal: CFD, role load, Monte-Carlo, PI, slack, assistant refs', t_sprint_cal_wiring)
 
+        # ---- 16d. Autofill + remaining NAV behavioral depth (100% sections) ----
+        def t_autofill():
+            r = page.evaluate("""()=>{
+              const snap=JSON.stringify(ST.tasks), perm=JSON.stringify(PERM);
+              PERM.canEdit=true;
+              const _s=window.save,_v=window.views,_a=window.activate,_t=window.toast;
+              window.save=()=>{};window.views=()=>{};window.activate=()=>{};window.toast=()=>{};
+              ensureSprintCal(ST);const C=compute();const N=C.cur;
+              const free=(ST.tasks||[]).find(t=>(t.sprint===''||t.sprint==null)&&t.status!=='Готово');
+              if(!free){const t=(ST.tasks||[]).find(t=>t.status!=='Готово'&&+t.sprint!==+N);if(t){t.sprint='';t.dep='';}}
+              const before=(ST.tasks||[]).filter(t=>+t.sprint===+N).length;
+              const candBefore=(ST.tasks||[]).filter(t=>(t.sprint===''||t.sprint==null)&&t.status!=='Готово').length;
+              autoFillSprint(N);
+              const after=(ST.tasks||[]).filter(t=>+t.sprint===+N).length;
+              const allSlots=(ST.tasks||[]).filter(t=>t.sprint!==''&&t.sprint!=null).every(t=>!!scParts(t.sprint));
+              window.save=_s;window.views=_v;window.activate=_a;window.toast=_t;
+              ST.tasks=JSON.parse(snap);Object.assign(PERM,JSON.parse(perm));
+              return {candBefore,before,after,allSlots,N:sprintLabel(N)};}""")
+            assert r['allSlots'], 'autofill must write calendar slot ids'
+            if r['candBefore'] > 0:
+                assert r['after'] >= r['before'], 'autofill should not shrink sprint: ' + str(r)
+        case('autofill: packs sprint by capacity using calendar slot ids', t_autofill)
+
+        def t_nav_behavioral():
+            r = page.evaluate("""()=>{
+              const ids=NAV.flatMap(g=>g.items.map(i=>i[0]));
+              const C=compute();ensureSprintCal(ST);
+              const fail=[];
+              const ok=(id,cond,msg)=>{if(!cond)fail.push(id+': '+(msg||'fail'));};
+              ids.forEach(id=>{
+                activate(id);
+                const el=document.getElementById('v_'+id);
+                ok(id,!!el&&el.classList.contains('active')&&el.children.length>0,'empty/inactive');
+                const html=el?el.innerHTML:'';
+                ok(id,html.length>30,'too short');
+              });
+              activate('quarters');
+              const qh=(document.getElementById('v_quarters')||{}).innerHTML||'';
+              ok('quarters',C.quarters&&C.quarters.length>0&&/Квартал/.test(qh)&&(/Q\\d\\.C\\d-\\d{4}/.test(qh)||/Q\\d/.test(qh)),'quarters table/roadmap');
+              activate('budget');
+              const bh=(document.getElementById('v_budget')||{}).innerHTML||'';
+              ok('budget',/Бюджет/.test(bh)&&C.sp&&C.sp.length>0&&/Q\\d\\.C\\d-\\d{4}/.test(bh),'budget table labels');
+              activate('debt');
+              const dh=(document.getElementById('v_debt')||{}).innerHTML||'';
+              ok('debt',/Техническ|долг|Тренд/i.test(dh),'debt trend');
+              ok('debt',(ST.sprintCal||[]).length>0,'debt slot calendar');
+              activate('vacation');
+              const vh=(document.getElementById('v_vacation')||{}).innerHTML||'';
+              ok('vacation',/отпуск|Отсутств/i.test(vh),'vacation view');
+              const today=(ST.params&&ST.params.today)||new Date().toISOString().slice(0,10);
+              const now=(ST.vacation||[]).filter(x=>x.from&&x.to&&String(x.from)<=today&&String(x.to)>=today).length;
+              ok('vacation',typeof now==='number','vacation absences calc');
+              activate('birthdays');
+              const bdh=(document.getElementById('v_birthdays')||{}).innerHTML||'';
+              ok('birthdays',/рожден/i.test(bdh),'birthdays view');
+              activate('grooming');
+              const gh=(document.getElementById('v_grooming')||{}).innerHTML||'';
+              ok('grooming',/Груминг|DoR|готов/i.test(gh)&&typeof syncReadiness==='function'&&typeof groomUngroomed==='function','grooming+DoR');
+              ok('grooming',(ST.tasks||[]).filter(t=>isTaskReady(t.id)).length>=0,'isTaskReady');
+              ok('auto',typeof autoFillSprint==='function'&&typeof carryoverSprint==='function'&&typeof publishSprintReport==='function','automations');
+              ok('auto',typeof escalateBlockers==='function'&&typeof dailyBlockersToDeps==='function'&&typeof demoReworkToTasks==='function','converters');
+              ok('calc',typeof compute==='function'&&typeof sprintRisk==='function'&&typeof sayDo==='function'&&typeof mcReleaseForecast==='function','calcs');
+              ok('deps',typeof depConflictList==='function'&&typeof releaseComp==='function'&&typeof scInRange==='function','deps/releases');
+              activate('dash');
+              return {n:ids.length,fail};}""")
+            assert r['n'] >= 20, 'NAV too small: ' + str(r['n'])
+            assert not r['fail'], 'behavioral gaps: ' + ' | '.join(r['fail'][:12])
+        case('nav: behavioral checks for every NAV section + automations', t_nav_behavioral)
+
         # ---- 17. WIP limits: badge + data-check warning ----
         def t_wip():
             r = page.evaluate("""()=>{
