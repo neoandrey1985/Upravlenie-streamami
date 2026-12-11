@@ -313,16 +313,45 @@ def main():
               document.body.click();
               const closed=!document.getElementById('umenu').classList.contains('open');
               return {visible,opened,items,closed};}""")
-            assert all(x in r['visible'] for x in ('qcdm', 'stdot', 'umenu')), 'compact header: ＋ Создать, status dot, user menu: ' + str(r['visible'])
+            assert all(x in r['visible'] for x in ('qcdm', 'stdot', 'umenu', 'themebtn')), 'compact header: ＋ Создать, status dot, theme, user menu: ' + str(r['visible'])
             for x in ('profbtn', 'rolebtn', 'tourbtn', 'logoutbtn'):
                 assert x in r['items'], 'user menu missing ' + x
-            for x in ('themebtn', 'densbtn', 'startbtn'):
-                assert x not in r['items'], x + ' moved to «Мой профиль», not the menu'
+            assert 'themebtn' not in r['items'], 'theme button stays in the header, not only in the menu'
+            for x in ('densbtn', 'startbtn'):
+                assert x not in r['items'], x + ' lives in «Мой профиль», not the menu'
             for old in ('xls', 'pptxbtn', 'exp', 'imp', 'impcsv', 'rst'):
                 assert old not in r['visible'], old + ' should be inside the menu, not the top bar'
                 assert old in r['items'], 'menu missing action ' + old
             assert r['opened'] and r['closed'], 'menu open/close broken'
         case('toolbar: data actions grouped in «Данные» menu', t_toolbar)
+
+        def t_logo_theme():
+            r = page.evaluate("""()=>{
+              const logo=document.querySelector('.brand svg.logo');
+              const bars=logo?logo.querySelectorAll('rect').length:0;
+              const icon=(document.querySelector('link[rel=icon]')||{}).getAttribute('href')||'';
+              const b=document.getElementById('themebtn');
+              const saved=localStorage.getItem('ui_theme');
+              const prev=document.documentElement.getAttribute('data-theme');
+              const eff=()=>document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+              const a=eff();
+              b.click();
+              const mid=eff();
+              const stored=localStorage.getItem('ui_theme');
+              b.click();
+              const back=eff();
+              if(saved==null)localStorage.removeItem('ui_theme');else localStorage.setItem('ui_theme',saved);
+              if(prev)document.documentElement.setAttribute('data-theme',prev);
+              else document.documentElement.removeAttribute('data-theme');
+              return {bars,icon,visible:!!(b&&b.offsetParent&&b.closest('.tools')),a,mid,back,stored};
+            }""")
+            assert r['bars'] >= 4, 'logo mark missing the frame and three teams: ' + str(r['bars'])
+            assert r['icon'].endswith('favicon.svg'), 'tab icon missing: ' + r['icon']
+            assert r['visible'], 'theme button is not visible in the header'
+            assert r['mid'] != r['a'] and r['mid'] in ('light', 'dark'), 'theme did not switch: ' + str(r)
+            assert r['back'] == r['a'], 'second click did not restore the theme: ' + str(r)
+            assert r['stored'] == r['mid'], 'theme choice was not stored'
+        case('header: logo mark and theme toggle', t_logo_theme)
 
         # ---- 5. data quality checks engine ----
         def t_checks():

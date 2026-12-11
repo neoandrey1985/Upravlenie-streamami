@@ -1,6 +1,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Управление стримами и командами</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#EEF2F7;--panel:#FFF;--panel2:#F7F9FC;--ink:#16202E;--muted:#5A6B82;--line:#DCE3EC;
 --accent:#2D5BE3;--accent-soft:#E4EBFB;--good:#1F9D6B;--warn:#C98A00;--crit:#D24545;
@@ -15,7 +16,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",syste
 header.top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .top .inner{display:flex;align-items:center;gap:14px;height:56px;padding:0 18px}
 .brand{font-weight:700;font-size:16px;display:flex;align-items:center;gap:9px;white-space:nowrap}
-.brand .dot{width:11px;height:11px;border-radius:3px;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.brand .logo{width:28px;height:28px;flex:none;display:block}
 .tools{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
 .dmenu{position:relative}
 .dmenu-pop{position:absolute;top:calc(100% + 6px);right:0;min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:none;flex-direction:column;gap:1px;z-index:60}
@@ -1036,9 +1037,10 @@ body.ro .depc button,body.ro .depm select{display:none}
 .wiki-chip button{border:none;background:transparent;cursor:pointer;color:var(--muted);font-size:12px;padding:0 2px}
 .wiki-search{width:100%;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:9px;padding:8px 10px;font-family:inherit;font-size:13px;margin-bottom:8px}
 </style>
+<script>try{var t=localStorage.getItem('ui_theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <header class="top"><div class="inner">
  <button class="btn iconbtn" id="menubtn" aria-label="Меню" title="Свернуть / развернуть меню">☰</button>
- <div class="brand"><span class="dot"></span>Управление стримами и командами</div>
+ <div class="brand"><svg class="logo" viewBox="0 0 128 128" aria-hidden="true"><rect x="8" y="8" width="112" height="112" rx="28" fill="var(--panel)" stroke="var(--ink)" stroke-width="6"/><path d="M28 90C48 76 66 58 90 40" fill="none" stroke="#2D5BE3" stroke-width="4.5" stroke-linecap="round"/><path d="M86 28L98 40L86 52" fill="none" stroke="#8FB0F6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M96 22L110 40L96 58" fill="none" stroke="#2D5BE3" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="80" width="16" height="26" rx="4.5" fill="#C9D6F8"/><rect x="42" y="62" width="16" height="44" rx="4.5" fill="#5B84F0"/><rect x="64" y="44" width="16" height="62" rx="4.5" fill="#2D5BE3"/></svg>Управление стримами и командами</div>
  <div class="dmenu teamdm" id="teamdm"><button class="btn" id="teamsw" title="Стрим и команда: переключение" aria-haspopup="true" aria-expanded="false">🏢 <span id="teamsw_l">Команда</span> <span class="cv">▾</span></button><div class="dmenu-pop" id="teampop" role="menu"></div></div>
  <button class="btn iconbtn" id="palettebtn" title="Поиск и переход (Ctrl+K)">🔎</button>
  <div class="tools">
@@ -8639,9 +8641,12 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.26.0';const APP_DATE='2026-12-11';
+const APP_VERSION='2.27.0';const APP_DATE='2026-12-11';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+ {v:'2.27.0',date:'2026-12-11',items:[
+   'Знак приложения в шапке и во вкладке браузера: стрим, три команды, поток и шаг спринта.',
+   'Кнопка «◐» снова в шапке и переключает светлую и тёмную тему в один клик; выбор запоминается в браузере. В «Моём профиле» переключатель остаётся.']},
  {v:'2.26.0',date:'2026-12-11',items:[
    'Фон на встрече: свой снимок загружается в этом браузере, плюс набор комнат — кухня, кафе, офисы, переговорные, растения и узоры. Настройки конференции разложены на «Звук», «Видео» и «Фон на встрече».']},
  {v:'2.25.0',date:'2026-12-10',items:[
@@ -9019,7 +9024,8 @@ document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)ret
 document.getElementById('impcsv').onclick=()=>{if(!PERM.canEdit){toast('Только для редактора/администратора');return;}document.getElementById('filecsv').click();};
 document.getElementById('filecsv').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{importCSVTasks(String(r.result));}catch(err){toast('Ошибка CSV');}e.target.value='';};r.readAsText(f);};
 document.getElementById('rst').onclick=()=>{if(!PERM.canAdmin){toast('Только для администратора');return;}if(confirm('Сбросить все данные к исходным?')){ST=migrate(JSON.parse(JSON.stringify(SEED)));save();views();activate(CURV);toast('Сброшено');auditClient('reset_data');}};
-document.getElementById('themebtn').onclick=()=>{const cur=document.documentElement.getAttribute('data-theme');const sys=matchMedia('(prefers-color-scheme:dark)').matches;const nx=(cur||(sys?'dark':'light'))==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',nx);views();activate(CURV);};
+function syncThemeBtn(){const b=document.getElementById('themebtn');if(!b)return;const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';b.title=dark?'Тёмная тема — переключить на светлую':'Светлая тема — переключить на тёмную';b.setAttribute('aria-pressed',dark?'true':'false');}
+document.getElementById('themebtn').onclick=()=>{const cur=document.documentElement.getAttribute('data-theme');const sys=matchMedia('(prefers-color-scheme:dark)').matches;const nx=(cur||(sys?'dark':'light'))==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',nx);lsSetS('ui_theme',nx);syncThemeBtn();views();activate(CURV);};
 /* ---------- roles / access modes (UI) ---------- */
 var PERM={role:'viewer',canEdit:false,canAdmin:false};
 var AUTH={mode:'local',token:'',user:null,username:'',role:null,member:'',provider:'LOCAL'};
@@ -9073,8 +9079,9 @@ document.getElementById('acc_save').onclick=()=>{if(!PERM.canAdmin){closeAccModa
 document.getElementById('accmodal').addEventListener('click',e=>{if(e.target.id==='accmodal')closeAccModal();});
 setPerm(lsGet('app_role')||'viewer');updateRoleBtn();
 /* ---------- Компактная шапка: «＋ Создать», один индикатор состояния, меню пользователя ----------
-   Существующие кнопки (роль, данные, обзор, тема) переносятся в меню пользователя вместе с их обработчиками;
-   индикаторы синхронизации и аналитики остаются в DOM (их обновляет старый код) и сводятся в одну точку. */
+   Роль, данные и обзор переносятся в меню пользователя вместе с их обработчиками.
+   Кнопка темы остаётся в шапке. Индикаторы синхронизации и аналитики остаются в DOM
+   (их обновляет старый код) и сводятся в одну точку. */
 (function(){const tools=document.querySelector('header.top .tools');if(!tools||document.getElementById('umenu'))return;
  const mk=(html)=>{const d=document.createElement('div');d.innerHTML=html.trim();return d.firstChild;};
  const qc=mk(`<div class="dmenu" id="qcdm"><button class="btn primary" id="qcbtn" aria-haspopup="true" aria-expanded="false" title="Быстро создать элемент">＋ Создать</button><div class="dmenu-pop" id="qcpop" role="menu"></div></div>`);
@@ -9087,14 +9094,14 @@ setPerm(lsGet('app_role')||'viewer');updateRoleBtn();
  const hold=document.createElement('div');hold.id='uhold';document.body.appendChild(hold);
  sec('Доступ');mv('rolebtn');
  sec('Данные');['xls','pptxbtn','exp','imp','impcsv','rst'].forEach(id=>mv(id));
- const th=document.getElementById('themebtn');if(th)hold.appendChild(th);
+ const th=document.getElementById('themebtn');
  const dn=document.createElement('button');dn.className='btn';dn.id='densbtn';hold.appendChild(dn);
  const sv=document.createElement('button');sv.className='btn';sv.id='startbtn';hold.appendChild(sv);
  sec('Справка');mv('tourbtn','▶ Видеообзор приложения');
  const lo=document.createElement('button');lo.className='btn';lo.id='logoutbtn';lo.textContent='⎋ Выйти';upop.appendChild(lo);
  const dm=document.getElementById('dmenu');if(dm)dm.style.display='none';
  ['syncst','anst'].forEach(id=>{const e=document.getElementById(id);if(e)e.classList.add('st-hidden');});
- tools.appendChild(qc);tools.appendChild(dot);tools.appendChild(um);
+ tools.appendChild(qc);tools.appendChild(dot);if(th)tools.appendChild(th);tools.appendChild(um);
  const drop=(wrap,btn,onOpen)=>{const setOpen=o=>{wrap.classList.toggle('open',o);btn.setAttribute('aria-expanded',o?'true':'false');if(o&&onOpen)onOpen();};
   btn.addEventListener('click',e=>{e.stopPropagation();setOpen(!wrap.classList.contains('open'));});
   wrap.querySelector('.dmenu-pop').addEventListener('click',()=>setOpen(false),true);   // любое действие закрывает меню
@@ -9104,7 +9111,7 @@ setPerm(lsGet('app_role')||'viewer');updateRoleBtn();
  dot.addEventListener('click',()=>toast(stText()));
  const obs=new MutationObserver(stSync);['syncst','anst'].forEach(id=>{const e=document.getElementById(id);if(e)obs.observe(e,{attributes:true,childList:true,characterData:true,subtree:true});});
  const rb=document.getElementById('rolebtn');if(rb)new MutationObserver(uiMenuSync).observe(rb,{childList:true,characterData:true,subtree:true});
- stSync();uiMenuSync();})();
+ stSync();uiMenuSync();syncThemeBtn();})();
 function stText(){const a=document.getElementById('syncst'),b=document.getElementById('anst');return [(a&&a.textContent)||'',(b&&b.textContent)||''].filter(Boolean).join(' · ');}
 function stSync(){const d=document.getElementById('stdot');if(!d)return;const cls=['syncst','anst'].map(id=>{const e=document.getElementById(id);return e?e.className:'';}).join(' ');
  d.className='btn iconbtn st-dot '+(/p-warn|p-crit/.test(cls)?'st-warn':/p-good/.test(cls)?'st-good':'st-neut');d.title=stText();}
