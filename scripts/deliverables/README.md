@@ -170,3 +170,5 @@ docker compose up -d --build
 
 > Примечание: временная папка сессии (`scratchpad`) очищается между ходами —
 > именно поэтому переиспользуемые генераторы хранятся здесь, в репозитории.
+
+| `release_v230_sprint_cal.py` / `release_v230_slides.py` | Календарь спринтов Q×C, регресс 2.30.0, слайд и штампы версий. | `python scripts/deliverables/release_v230_sprint_cal.py` |

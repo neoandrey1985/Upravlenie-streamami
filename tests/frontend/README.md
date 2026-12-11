@@ -48,3 +48,9 @@ This is the project convention (see root `AGENTS.md`):
    following the existing pattern. Keep it data-tolerant (assert shape/ranges, not exact
    seed values) so it stays green as demo data evolves.
 3. Run `make test-frontend` before committing; CI runs the whole suite on every push/PR.
+
+## Покрытие (v2.30+)
+
+- Smoke: каждый раздел из `NAV`.
+- Поведенческий кейс `nav: behavioral checks for every NAV section + automations` — 100% разделов + ключевые автоматизации/расчёты.
+- Отдельно: авто-набор, carryover, календарь Q×C, CFD/PI/Monte-Carlo.
