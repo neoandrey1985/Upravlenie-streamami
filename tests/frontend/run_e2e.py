@@ -550,6 +550,24 @@ def main():
                 bg:!!document.getElementById('ml_lobby_bg'),
                 sets:[...document.querySelectorAll('#v_conferences [data-conf-set]')].map(b=>b.textContent).join('|'),
                 sheet:[...document.querySelectorAll('#ml_set_tabs [data-set-tab]')].map(b=>b.textContent).join('|'),
+                reacts:document.querySelectorAll('#ml_reactpop [data-react]').length,
+                rights:(()=>{
+                  const prevMod=mlIsModNow, prevRoom=LIVE.room, prevRights=LIVE.rights;
+                  const react=document.getElementById('ml_react'), hand=document.getElementById('ml_hand'), chat=document.getElementById('ml_chat_in'), screen=document.getElementById('ml_screen'), attach=document.getElementById('ml_chat_attach');
+                  const prev={rd:react.style.display, hd:hand.style.display, sd:screen.style.display, cd:chat.disabled, ad:attach.disabled};
+                  mlIsModNow=()=>false; LIVE.room={localParticipant:null};
+                  LIVE.rights=mlNormalizeRights({mic:false,cam:false,screen:false,chat:false,hand:false,react:false});
+                  mlApplyRights();
+                  const locked=react.style.display==='none' && hand.style.display==='none' && chat.disabled===true;
+                  mlIsModNow=prevMod; LIVE.room=prevRoom; LIVE.rights=prevRights;
+                  react.style.display=prev.rd; hand.style.display=prev.hd; screen.style.display=prev.sd; chat.disabled=prev.cd; attach.disabled=prev.ad;
+                  document.querySelector('#v_conferences [data-conf-set="rights"]').click();
+                  const labels=document.querySelector('#v_conferences .conf-set-body').textContent;
+                  document.querySelector('#v_conferences [data-conf-set="reacts"]').click();
+                  const shown=document.querySelectorAll('#v_conferences [data-react]').length;
+                  document.querySelector('#v_conferences [data-conf-set="bg"]').click();
+                  return {locked:locked, mic:labels.indexOf('Можно включать микрофон')>=0, chat:labels.indexOf('Можно писать в чат')>=0, shown:shown};
+                })(),
                 add:!!document.querySelector('#v_conferences [data-bg-add]'),
                 kinds:Object.keys(ML_BG).length,
                 kitchen:!!ML_BG.kitchen && !!ML_BG_SRC.kitchen,
@@ -563,7 +581,9 @@ def main():
             assert r['join'] and r['agenda'] and r['gallery'] and r['chat'] and r['hand'] and r['poll'] and r['halls'] and r['bg'], r
             assert r['add'] and r['kinds']>=24 and r['kitchen'] and r['custom'], r
             assert 'Звук' in r['sets'] and 'Видео' in r['sets'] and 'Фон на встрече' in r['sets'], r
-            assert r['sheet']=='Звук|Видео|Фон на встрече', r
+            assert 'Права участников' in r['sets'] and 'Реакции' in r['sets'], r
+            assert r['sheet']=='Звук|Видео|Фон на встрече|Права участников|Реакции', r
+            assert r['reacts']>=32 and r['rights']['locked'] and r['rights']['mic'] and r['rights']['chat'] and r['rights']['shown']>=32, r
         case('conferences: section lists VKS and saved rooms', t_conferences_section)
 
         def t_domain_login_ui():
