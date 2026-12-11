@@ -2550,6 +2550,16 @@ function scDateA(id){const x=scById(id);return x?pd(x.a):null;}
 function scDateB(id){const x=scById(id);return x?pd(x.b):null;}
 function scOrd(id,cal){const i=scIndex(id,cal);return i>=0?i:num(id);}
 function scInRange(s,from,to,cal){const i=scOrd(s,cal),a=scOrd(from,cal),b=scOrd(to,cal);return i>=Math.min(a,b)&&i<=Math.max(a,b);}
+/* Разбор ссылки на слот: id календаря, Q3.C3-2026 / Q3.C3, либо старый порядковый 1…N. */
+function sprintRef(v){if(v===''||v==null)return null;
+ if(scParts(v))return +v;
+ const raw=String(v).trim().replace(/\s+/g,'');
+ const m=raw.match(/^Q(\d)\.?C(\d)(?:[-–]?(\d{4}))?$/i);
+ if(m){const y=+m[3]||((typeof ST!=='undefined'&&ST.params&&pd(ST.params.start))||new Date()).getUTCFullYear();return scId(y,+m[1],+m[2]);}
+ const n=+raw;if(!(n>=1&&n<=48))return null;
+ if(typeof ST!=='undefined'){ensureSprintCal(ST);const cal=ST.sprintCal||[];return cal[n-1]?cal[n-1].id:null;}
+ return null;}
+function sprintCurSp(C){C=C||(typeof compute==='function'?compute():null);if(!C)return null;return C.curSp||(C.sp||[]).find(x=>+x.s===+C.cur)||(C.sp||[])[0]||null;}
 function rebuildSprintCal(d,startIso,n){const old=(d.sprintCal||[]).slice();
  d.sprintCal=buildSprintCal(startIso||(d.params&&d.params.start)||'2026-08-03',n);
  if(d.params)d.params.sprints=d.sprintCal.length;
@@ -2835,7 +2845,7 @@ function depCycleIds(){const byId={};(ST.tasks||[]).forEach(t=>byId[t.id]=t);con
  return res;}
 function depConflictList(){const tasks=ST.tasks||[],confs=[];
  tasks.forEach(t=>{if(t.sprint==null||t.sprint==='')return;depList(t).forEach(id=>{const dt=tasks.find(x=>x.id===id);
-   if(dt&&dt.sprint!=null&&dt.sprint!==''&&+dt.sprint>+t.sprint)confs.push(t.id+' (спринт '+t.sprint+') раньше '+dt.id+' (спринт '+dt.sprint+')');});});
+   if(dt&&dt.sprint!=null&&dt.sprint!==''&&scOrd(dt.sprint)>scOrd(t.sprint))confs.push(t.id+' ('+sprintLabel(t.sprint)+') раньше '+dt.id+' ('+sprintLabel(dt.sprint)+')');});});
  return confs;}
 function depIssuesBannerHTML(){const cy=depCycleIds(),cf=depConflictList();if(!cy.length&&!cf.length)return '';
  let h='<div class="card" style="border-left:4px solid var(--crit);margin-bottom:14px"><p class="ctitle" style="color:var(--crit);margin:0 0 6px">⚠ Проблемы расписания зависимостей</p><ul style="margin:0 0 0 18px;font-size:13px;color:var(--muted);line-height:1.75">';
@@ -3142,7 +3152,7 @@ function edaAnomalies(C){const out=[],T=ST.tasks||[];const tids=new Set(T.map(t=
  const orphanDep=T.reduce((s,t)=>s+depList(t).filter(id=>!tids.has(id)).length,0);if(orphanDep)add('crit',orphanDep+' ссылок task.dep на несуществующую задачу');
  const depsOrphan=(ST.deps||[]).filter(d=>edaFilled(d.task)&&!tids.has(String(d.task))).length;if(depsOrphan)add('warn',depsOrphan+' записей «Зависимости» ссылаются на несуществующую задачу');
  const bugsOrphan=(ST.bugs||[]).filter(b=>edaFilled(b.task)&&!tids.has(String(b.task))).length;if(bugsOrphan)add('warn',bugsOrphan+' багов ссылаются на несуществующую задачу');
- const badRange=(ST.releases||[]).filter(r=>edaFilled(r.sfrom)&&edaFilled(r.sto)&&+r.sfrom>+r.sto).length;if(badRange)add('crit',badRange+' релизов с некорректным диапазоном спринтов (от > до)');
+ const badRange=(ST.releases||[]).filter(r=>edaFilled(r.sfrom)&&edaFilled(r.sto)&&scOrd(r.sfrom)>scOrd(r.sto)).length;if(badRange)add('crit',badRange+' релизов с некорректным диапазоном спринтов (от > до)');
  const moodBad=(ST.mood||[]).filter(m=>num(m.mood)&&(num(m.mood)<1||num(m.mood)>5)).length;if(moodBad)add('warn',moodBad+' записей настроения вне диапазона 1–5');
  const riskBad=(ST.risks||[]).filter(r=>(num(r.p)&&(num(r.p)<1||num(r.p)>5))||(num(r.i)&&(num(r.i)<1||num(r.i)>5))).length;if(riskBad)add('warn',riskBad+' рисков с P/I вне диапазона 1–5');
  const bugsNoCause=(ST.bugs||[]).filter(b=>b.status==='Закрыт'&&!edaFilled(b.cause)).length;if(bugsNoCause)add('info',bugsNoCause+' закрытых багов без указанной причины');
@@ -3223,8 +3233,8 @@ function edaView(){const w=document.createElement('div');const C=compute();
  // cross-tab
  h+='<div class="card" style="margin-top:14px"><p class="ctitle">Кросс-таблица: задачи по спринтам × статус</p>'+
    '<div class="twrap scroll" style="border:none;max-height:44vh"><table class="cardt"><thead><tr><th>Спринт</th>'+STatuses.map(s=>'<th class="num">'+esc(s)+'</th>').join('')+'<th class="num">Всего</th></tr></thead><tbody>';
- for(let s=1;s<=N;s++){const ts=(ST.tasks||[]).filter(t=>+t.sprint===s);const cells=STatuses.map(st=>ts.filter(t=>t.status===st).length);
-   h+='<tr><td>С'+s+'</td>'+cells.map(c=>'<td class="num">'+(c||'')+'</td>').join('')+'<td class="num"><b>'+ts.length+'</b></td></tr>';}
+ C.sp.forEach(x=>{const ts=(ST.tasks||[]).filter(t=>+t.sprint===+x.s);const cells=STatuses.map(st=>ts.filter(t=>t.status===st).length);
+   h+='<tr><td>'+esc(x.label||sprintLabel(x.s))+'</td>'+cells.map(c=>'<td class="num">'+(c||'')+'</td>').join('')+'<td class="num"><b>'+ts.length+'</b></td></tr>';});
  h+='</tbody></table></div></div>';
  // anomalies
  h+='<div class="card" style="margin-top:14px"><p class="ctitle">Аномалии и качество данных ('+issues.length+')</p>';
@@ -4994,7 +5004,7 @@ function sprintGoalsView(){const w=document.createElement('div');
  const card=document.createElement('div');card.className='card';card.style.marginTop='14px';
  let h='<p class="ctitle">Цели по спринтам и их выполнение (авто)</p><div class="twrap" style="border:none"><table><tr><th>Спринт</th><th>Цель</th><th>Статус</th><th class="num">Задач</th><th class="num">Готово</th><th class="num">% факт</th></tr>';
  g.forEach(x=>{const a=goalAchievement(x.sprint);
-   h+=`<tr><td>С${esc(String(x.sprint))}</td><td>${esc(x.goal||'—')}</td><td>${goalPill(x.status)}</td><td class="num">${a?a.total:'—'}</td><td class="num">${a?a.done:'—'}</td><td class="num">${a?pctf(a.pct):'—'}</td></tr>`;});
+   h+=`<tr><td>${esc(sprintLabel(x.sprint))}</td><td>${esc(x.goal||'—')}</td><td>${goalPill(x.status)}</td><td class="num">${a?a.total:'—'}</td><td class="num">${a?a.done:'—'}</td><td class="num">${a?pctf(a.pct):'—'}</td></tr>`;});
  h+='</table></div>';card.innerHTML=h;w.appendChild(card);
  const lg=document.createElement('div');lg.className='card';lg.style.marginTop='14px';
  lg.innerHTML='<p class="ctitle">Цель спринта (Sprint Goal)</p><p style="font-size:13px;color:var(--muted);line-height:1.7;margin:0">'
@@ -5004,22 +5014,22 @@ function sprintGoalsView(){const w=document.createElement('div');
  w.appendChild(lg);return w;}
 /* 4.4 PI Planning / Program Board (SAFe): матрица стримов × спринтов с межкомандными зависимостями */
 function piView(){const w=document.createElement('div');
- const N=ST.params.sprints||11;const deps=ST.deps||[];
+ ensureSprintCal(ST);const deps=ST.deps||[];
  const streams=Array.from(new Set(deps.map(d=>d.stream).filter(Boolean)));
  if(!streams.length){const e=document.createElement('div');e.className='card';e.innerHTML='<p style="margin:0;color:var(--muted)">Нет межстримовых зависимостей. Добавьте их в разделе «Зависимости» — и здесь появится программная доска.</p>';w.appendChild(e);return w;}
- const sprints=[];for(let s=1;s<=N;s++)sprints.push(s);
+ const sprints=(ST.sprintCal||[]).map(x=>x.id);
  const depColorKey=st=>(st==='Заблокировано'||st==='Просрочено')?'crit':(st==='Получено'||st==='Подтверждено')?'good':'warn';
  const dirMark=d=>d.dir==='Зависят от нас'?'➡':'⬅';
  const wrap=document.createElement('div');wrap.className='twrap';wrap.style.marginBottom='14px';
  let h='<table class="pi-board"><tr><th style="min-width:150px">Стрим \\ Спринт</th>';
- sprints.forEach(s=>h+='<th class="num">С'+s+'</th>');h+='</tr>';
+ sprints.forEach(s=>h+='<th class="num">'+esc(sprintLabel(s))+'</th>');h+='</tr>';
  streams.forEach(stream=>{h+='<tr><td style="font-weight:600">'+esc(stream)+'</td>';
-   sprints.forEach(s=>{const cell=deps.filter(d=>d.stream===stream&&+d.sprint===s);
+   sprints.forEach(s=>{const cell=deps.filter(d=>d.stream===stream&&+d.sprint===+s);
      h+='<td class="pi-cell">'+cell.map(d=>'<span class="pi-chip p-'+depColorKey(d.status)+'" title="'+esc((d.item||d.desc||'')+' — '+(d.status||''))+'">'+dirMark(d)+' '+esc(d.item||d.task||d.desc||'•').slice(0,16)+'</span>').join('')+'</td>';});
    h+='</tr>';});
  // строка вех
  const ms=ST.milestones||[];
- h+='<tr><td style="font-weight:600">🏁 Вехи</td>';sprints.forEach(s=>{const mm=ms.filter(m=>+m.sprint===s);
+ h+='<tr><td style="font-weight:600">🏁 Вехи</td>';sprints.forEach(s=>{const mm=ms.filter(m=>+m.sprint===+s);
    h+='<td class="pi-cell">'+mm.map(m=>'<span class="pi-chip p-'+(m.status==='Задержка'?'crit':m.status==='Готово'?'good':'warn')+'" title="'+esc(m.name||'')+'">◆ '+esc(m.name||'').slice(0,16)+'</span>').join('')+'</td>';});
  h+='</tr></table>';
  wrap.innerHTML=h;w.appendChild(wrap);
@@ -5203,7 +5213,7 @@ function stakeholdersView(){const w=document.createElement('div');
 function statusReportMd(){const C=compute();const E=evm(C);const risk=sprintRisk(C);const goal=(ST.sprintGoals||[]).find(g=>+g.sprint===C.cur);
  const rag=C.health>=.8?'🟢 Зелёный':C.health>=.6?'🟡 Жёлтый':'🔴 Красный';
  const L=[];L.push('# Статус-отчёт — '+(ST.params.name||'Проект'));
- L.push('');L.push('**Дата:** '+todayISO()+'  ·  **Статус (RAG):** '+rag+'  ·  **Спринт:** #'+C.cur);
+ L.push('');L.push('**Дата:** '+todayISO()+'  ·  **Статус (RAG):** '+rag+'  ·  **Спринт:** '+sprintLabel(C.cur));
  L.push('');L.push('## Ключевые показатели');
  L.push('- Health-index: '+pctf(C.health));
  L.push('- Velocity (средняя): '+fmt(C.avgVel,1)+' SP/спринт');
@@ -5211,7 +5221,7 @@ function statusReportMd(){const C=compute();const E=evm(C);const risk=sprintRisk
  L.push('- CPI / SPI: '+(E.CPI==null?'—':fmt(E.CPI,2))+' / '+(E.SPI==null?'—':fmt(E.SPI,2)));
  L.push('- Открыто дефектов: '+C.bugsOpen+' (DRE '+pctf(C.dre)+')');
  L.push('- Остаток бэклога: '+fmt(C.remain,0)+' SP');
- if(goal){L.push('');L.push('## Цель спринта #'+C.cur);L.push('- '+(goal.goal||'—')+' ('+(goal.status||'—')+')');}
+ if(goal){L.push('');L.push('## Цель '+sprintLabel(C.cur));L.push('- '+(goal.goal||'—')+' ('+(goal.status||'—')+')');}
  if(risk&&risk.reasons.length){L.push('');L.push('## Риск срыва спринта: '+risk.level+' ('+risk.score+'/100)');risk.reasons.forEach(r=>L.push('- '+r));}
  const blk=(ST.deps||[]).filter(d=>d.status==='Заблокировано'||d.status==='Просрочено');
  const iss=(ST.issues||[]).filter(x=>x.status!=='Решена'&&x.status!=='Закрыта');
@@ -5219,7 +5229,7 @@ function statusReportMd(){const C=compute();const E=evm(C);const risk=sprintRisk
    blk.forEach(d=>L.push('- ⛔ '+(d.item||d.desc||'')+' — '+(d.stream||'')));
    iss.slice(0,8).forEach(x=>L.push('- ❗ '+(x.title||'')+' ('+(x.priority||'')+', '+(x.owner||'')+')'));}
  const done=(ST.tasks||[]).filter(t=>+t.sprint===C.cur&&t.status==='Готово');
- L.push('');L.push('## Сделано в спринте #'+C.cur);if(done.length)done.slice(0,12).forEach(t=>L.push('- ✅ '+(t.title||t.id)));else L.push('- —');
+ L.push('');L.push('## Сделано в '+sprintLabel(C.cur));if(done.length)done.slice(0,12).forEach(t=>L.push('- ✅ '+(t.title||t.id)));else L.push('- —');
  L.push('');L.push('_Сгенерировано приложением «Управление стримами и командами» v'+APP_VERSION+'_');
  return L.join('\n');}
 function statusReportView(){const w=document.createElement('div');const md=statusReportMd();
@@ -5362,7 +5372,9 @@ function hgConflicts(G){const node={},s=new Set();const walk=x=>{node[x.t.id]=x;
  (ST.tasks||[]).forEach(t=>depList(t).forEach(p=>{const a=node[p],b=node[t.id];if(a&&b&&a.b&&b.b&&b.b<a.b){s.add(p);s.add(t.id);}}));return s;}
 /* Резерв (в спринтах): сколько спринтов задачу можно сдвинуть, не задев ближайшего преемника; без преемников — до последнего спринта плана. */
 function hgSlack(){const T=ST.tasks||[],succ={},o={};T.forEach(t=>depList(t).forEach(p=>{(succ[p]=succ[p]||[]).push(t);}));
- const maxS=Math.max(0,...T.map(t=>num(t.sprint)));T.forEach(t=>{const s=num(t.sprint);if(!s)return;const ss=(succ[t.id]||[]).map(x=>num(x.sprint)).filter(Boolean);o[t.id]=ss.length?Math.min(...ss)-s:maxS-s;});return o;}
+ ensureSprintCal(ST);const ords=T.map(t=>num(t.sprint)?scOrd(t.sprint):-1).filter(i=>i>=0);const maxI=ords.length?Math.max(...ords):0;
+ T.forEach(t=>{if(!num(t.sprint))return;const i=scOrd(t.sprint);const ss=(succ[t.id]||[]).map(x=>num(x.sprint)?scOrd(x.sprint):-1).filter(n=>n>=0);
+  o[t.id]=ss.length?Math.min(...ss)-i:Math.max(0,maxI-i);});return o;}
 function hgFiltering(){return Object.values(HG.f).some(Boolean)||HG.critOnly;}
 function hgMatch(t,x,ctx){const f=HG.f;if(t.virt)return false;
  if(f.q){const q=String(f.q).toLowerCase();if(!(String(t.id).toLowerCase().includes(q)||String(t.title||'').toLowerCase().includes(q)))return false;}
@@ -5394,7 +5406,7 @@ function hganttView(){hgPre();const w=document.createElement('div');w.id='hg_roo
   +(HG.focus?`<button class="hg-kpi on" data-hgfocusx title="Снять фокус (Esc)">🎯 фокус: ${esc(HG.focus)} ✕</button>`:'')
   +(HG.only?`<span class="hg-kpi on">только ${esc(HG.only)}</span>`:'')+`</div>`;
  const opt=(v,l,cur)=>`<option value="${esc(v)}"${String(cur==null?'':cur)===String(v)?' selected':''}>${esc(l)}</option>`,f=HG.f;
- const members=[...new Set(T.map(t=>t.assignee).filter(Boolean))].sort(),maxS=Math.max(1,...T.map(t=>num(t.sprint)));
+ const members=[...new Set(T.map(t=>t.assignee).filter(Boolean))].sort();
  const layer=(a,k,l,cur)=>`<label><input type="checkbox" data-free ${a}${cur?' checked':''}> ${l}</label>`;
  h+=`<div class="hg-bar hg-tbar"><div class="hg-grp"><div class="hg-seg" title="Уровень раскрытия">${[[1,'Эпики'],[2,'До фич'],[3,'До историй'],[9,'Всё']].map(([k,l])=>`<button class="btn${HG.level===k&&!Object.keys(HG.open).length?' on':''}" data-hglv="${k}">${l}</button>`).join('')}</div>`
   +`<div class="hg-seg" title="Режим вида: какие слои показывать">${[['overview','Обзор'],['plan','План'],['control','Контроль'],['stages','Этапы']].map(([k,l])=>`<button class="btn${HG.mode===k?' on':''}" data-hgmode="${k}">${l}</button>`).join('')}</div>`
@@ -5409,7 +5421,7 @@ function hganttView(){hgPre();const w=document.createElement('div');w.id='hg_roo
    +`<select data-free data-hgfk="role">${opt('','Все роли',f.role)}${ROLES.map(r=>opt(r,r,f.role)).join('')}</select>`
    +`<select data-free data-hgfk="status">${opt('','Все статусы',f.status)}${['To Do','В работе','Готово'].map(s=>opt(s,s,f.status)).join('')}</select>`
    +`<select data-free data-hgfk="rel">${opt('','Все релизы',f.rel)}${(ST.releases||[]).map(r=>opt(r.id,r.id+' '+(r.name||''),f.rel)).join('')}</select>`
-   +`<select data-free data-hgfk="sprint">${opt('','Все спринты',f.sprint)}${Array.from({length:maxS},(_,i)=>opt(i+1,'Спринт '+(i+1),f.sprint)).join('')}</select>`
+   +`<select data-free data-hgfk="sprint">${opt('','Все спринты',f.sprint)}${(ST.sprintCal||[]).map(slot=>opt(slot.id,sprintLabel(slot.id),f.sprint)).join('')}</select>`
    +`<label><input type="checkbox" data-free data-hgflag="over"${f.over?' checked':''}> просроченные</label><label><input type="checkbox" data-free data-hgflag="conf"${f.conf?' checked':''}> конфликты</label>`
    +`<label><input type="checkbox" data-free data-hgcrit${HG.critOnly?' checked':''}> только критический путь</label></div></details>`
   +`<details class="hg-dd hg-ddr"><summary class="btn" title="Колонки, плотность, базовый план, экспорт">⋯</summary><div class="hg-ddp">`
@@ -5475,7 +5487,7 @@ function hganttView(){hgPre();const w=document.createElement('div');w.id='hg_roo
  if(HG.load){const sps=(C.sp||[]).filter(s=>s.a<=end&&s.b>=lo),mx=Math.max(1,...sps.map(s=>Math.max(s.plan,s.cap)));
   h+=`<div class="hg-row hg-loadrow"><div class="hg-l"><span class="hg-tt"><b>Загрузка</b> · план / ёмкость, SP</span></div><div class="hg-tl">${grid}${sps.map(s=>{const by={};
     T.filter(t=>+t.sprint===s.s&&t.type!=='Эпик'&&t.type!=='Фича').forEach(t=>{const k=t.role||'—';by[k]=(by[k]||0)+num(t.est);});const ov=s.plan>s.cap;
-    return `<span class="hg-lb${ov?' over':''}" style="left:${pos(s.a)}${U};width:${wd(s.a,s.b)}${U};height:${Math.max(2,Math.round(s.plan/mx*40))}px" title="${esc('Спринт '+s.s+': план '+fmt(s.plan,1)+' SP / ёмкость '+fmt(s.cap,1)+(ov?' — перегруз':'')+'\n'+Object.entries(by).map(([k,v])=>k+': '+fmt(v,1)+' SP').join('\n'))}"></span>`
+    return `<span class="hg-lb${ov?' over':''}" style="left:${pos(s.a)}${U};width:${wd(s.a,s.b)}${U};height:${Math.max(2,Math.round(s.plan/mx*40))}px" title="${esc(sprintLabel(s.s)+': план '+fmt(s.plan,1)+' SP / ёмкость '+fmt(s.cap,1)+(ov?' — перегруз':'')+'\n'+Object.entries(by).map(([k,v])=>k+': '+fmt(v,1)+' SP').join('\n'))}"></span>`
      +`<span class="hg-lc" style="left:${pos(s.a)}${U};width:${wd(s.a,s.b)}${U};bottom:${4+Math.round(s.cap/mx*40)}px"></span><span class="hg-lt${ov?' over':''}" style="left:${pos(s.a)}${U};width:${wd(s.a,s.b)}${U}">${fmt(s.plan,0)} / ${fmt(s.cap,0)}</span>`;}).join('')}</div></div>`;}
  h+=`</div></div>`;
  const L=['<span><i class="hg-lg-s"></i>Сводная полоса: заливка — прогресс по SP</span>',`<span><i class="hg-lg-p"></i>План (спринт)${PERM.canEdit?', тянется мышью':''}</span>`,
@@ -8145,7 +8157,7 @@ function retroView(){const w=document.createElement('div');
  const avgMood=mood.length?mood.reduce((a,x)=>a+num(x.mood),0)/mood.length:0;
  const mc=document.createElement('div');mc.className='card';mc.style.marginTop='16px';
  mc.innerHTML='<p class="ctitle">Настроение команды по спринтам (1–5) · среднее '+fmt(avgMood,1)+'</p><div class="mood-box"></div>';w.appendChild(mc);
- if(mood.length)lines(mc.querySelector('.mood-box'),mood.map(m=>'С'+m.sprint),[{color:col('--good'),data:mood.map(m=>Math.max(0,Math.min(5,num(m.mood)))),trend:true}],{});
+ if(mood.length)lines(mc.querySelector('.mood-box'),mood.map(m=>sprintLabel(m.sprint)),[{color:col('--good'),data:mood.map(m=>Math.max(0,Math.min(5,num(m.mood)))),trend:true}],{});
  w.appendChild(editable('mood',[{k:'id',label:'ID'},{k:'sprint',label:'Спринт',type:'sprint'},{k:'mood',label:'Настроение (1–5)',type:'num'},{k:'note',label:'Комментарий',wide:true}],{newId:'id',prefix:'MD-'}));
  // 3. Kudos
  const kt=document.createElement('p');kt.className='ctitle';kt.style.marginTop='20px';kt.textContent='Kudos — благодарности ('+(ST.kudos||[]).length+')';w.appendChild(kt);
@@ -8332,7 +8344,7 @@ function renderBudget(C){const v=document.getElementById('v_budget');const B=ST.
  document.getElementById('bk').innerHTML=[kpiCard('Потрачено',fmt(C.spent,0)+' <small>₽</small>','по ёмкости','neut'),kpiCard('Бюджет',fmt(C.budget,0)+' <small>₽</small>','','neut'),kpiCard('Остаток',fmt(C.remBudget,0)+' <small>₽</small>','',C.remBudget<0?'crit':'good'),kpiCard('Цена velocity-дня',fmt(C.spent/velSum,0)+' <small>₽</small>','','neut')].join('');
  lines(document.getElementById('bc'),C.sp.map(x=>x.label||sprintLabel(x.s)),[{color:col('--crit'),data:C.sp.map(x=>x.cum),w:3}]);
  let h='<tr><th>Спринт</th><th class="num">Ёмкость</th><th class="num">Стоимость ₽</th><th class="num">Накопл. ₽</th><th class="num">Velocity</th></tr>';
- C.sp.forEach(x=>{h+=`<tr><td>С${x.s}</td><td class="num">${fmt(x.cap,1)}</td><td class="num">${fmt(x.cost,0)}</td><td class="num">${fmt(x.cum,0)}</td><td class="num">${x.vel==null?'—':fmt(x.vel,1)}</td></tr>`;});
+ C.sp.forEach(x=>{h+=`<tr><td>${esc(x.label||sprintLabel(x.s))}</td><td class="num">${fmt(x.cap,1)}</td><td class="num">${fmt(x.cost,0)}</td><td class="num">${fmt(x.cum,0)}</td><td class="num">${x.vel==null?'—':fmt(x.vel,1)}</td></tr>`;});
  document.getElementById('bt').innerHTML=h;
  ['rate','total'].forEach(k=>{const e=document.getElementById('b_'+k);e.addEventListener('input',()=>{B[k]=num(e.value);save();renderBudget(compute());renderDash(compute());});});}
 /* ---------- Кварталы ---------- */
@@ -8357,7 +8369,7 @@ function drawQRoadmap(box,C){const sp=C.sp;if(!sp.length){box.textContent='';ret
    const xa=ml+(W-ml-mr)*((x.a-t0)/MS)/span,xb=ml+(W-ml-mr)*((x.b-t0)/MS)/span,y=mt+i*rowH+3;
    const lbl=el('text',{x:6,y:y+11,'font-size':10,fill:col('--ink')});lbl.textContent='Спринт '+x.s;svg.appendChild(lbl);
    const r=el('rect',{x:xa,y,width:Math.max(3,xb-xa),height:rowH-8,rx:3,fill:qcol[q]});
-   const tt=el('title');tt.textContent=`Спринт ${x.s} · ${q} · ${fmtd(x.a)}–${fmtd(x.b)}`;r.appendChild(tt);svg.appendChild(r);
+   const tt=el('title');tt.textContent=`${x.label||sprintLabel(x.s)} · ${q} · ${fmtd(x.a)}–${fmtd(x.b)}`;r.appendChild(tt);svg.appendChild(r);
    if(!seen[q]){seen[q]=1;const qx=el('text',{x:xa,y:mt-10,'font-size':10,'font-weight':600,fill:qcol[q]});qx.textContent=q;svg.appendChild(qx);
      svg.appendChild(el('line',{x1:xa,y1:mt-7,x2:xa,y2:H-10,stroke:qcol[q],'stroke-dasharray':'3 3','stroke-opacity':.5}));}});
  box.innerHTML='';box.appendChild(svg);}
@@ -8372,7 +8384,7 @@ function renderAnalytics(C){const v=document.getElementById('v_analytics');const
    <div class="card"><p class="ctitle">Cycle time по задачам (дн)</p><div id="an_ct"></div><div class="legend"><span><i style="background:var(--accent)"></i>Cycle time</span><span><i style="background:var(--crit)"></i>среднее</span></div></div>
    <div class="card"><p class="ctitle">Распределение объёма по типам (дн)</p><div id="an_dt"></div></div>
    <div class="card"><p class="ctitle">Распределение объёма по ролям (дн)</p><div id="an_dr"></div></div>
-   <div class="card"><p class="ctitle">Загрузка по ролям · спринт С${C.cur}</p><div id="an_rl"></div><div class="legend"><span><i style="background:var(--accent)"></i>Ёмкость</span><span><i style="background:var(--warn)"></i>Спрос</span></div></div>
+   <div class="card"><p class="ctitle">Загрузка по ролям · ${esc(sprintLabel(C.cur))}</p><div id="an_rl"></div><div class="legend"><span><i style="background:var(--accent)"></i>Ёмкость</span><span><i style="background:var(--warn)"></i>Спрос</span></div></div>
    <div class="card"><p class="ctitle">Ёмкость vs спрос по кварталам (дн)</p><div id="an_cap"></div><div class="legend"><span><i style="background:var(--accent)"></i>Ёмкость</span><span><i style="background:var(--warn)"></i>Спрос</span></div></div>
    <div class="card"><p class="ctitle">Дефекты по серьёзности</p><div id="an_sev"></div></div>
   </div>`;
@@ -8399,8 +8411,8 @@ function renderAnalytics(C){const v=document.getElementById('v_analytics');const
  lines(document.getElementById('an_bd'),cats,[{color:col('--crit'),data:rem,w:3},{color:col('--muted'),data:ideal,dash:true,noPts:true}]);
  lines(document.getElementById('an_bu'),cats,[{color:col('--good'),data:doneCum,w:3},{color:col('--accent'),data:cats.map(()=>scope),dash:true,noPts:true}]);
  // CFD grouped bars per sprint by status
- const N=sp.length,todo=[],prog=[],done=[];
- for(let s=1;s<=N;s++){const ts=tasks.filter(t=>+t.sprint===s);todo.push(ts.filter(t=>t.status==='To Do').length);prog.push(ts.filter(t=>t.status==='В работе').length);done.push(ts.filter(t=>t.status==='Готово').length);}
+ const todo=[],prog=[],done=[];
+ sp.forEach(x=>{const ts=tasks.filter(t=>+t.sprint===+x.s);todo.push(ts.filter(t=>t.status==='To Do').length);prog.push(ts.filter(t=>t.status==='В работе').length);done.push(ts.filter(t=>t.status==='Готово').length);});
  bars(document.getElementById('an_cfd'),sp.map(x=>x.label||sprintLabel(x.s)),[{color:col('--accent'),data:todo},{color:col('--warn'),data:prog},{color:col('--good'),data:done}]);
  // cycle time
  const ctv=tasks.filter(t=>t.started&&t.done).map(t=>({id:t.id,d:Math.max(0,Math.round((pd(t.done)-pd(t.started))/MS))}));
@@ -8413,7 +8425,7 @@ function renderAnalytics(C){const v=document.getElementById('v_analytics');const
  const byRole={};tasks.forEach(t=>{const k=t.role||'—';byRole[k]=(byRole[k]||0)+num(t.est);});
  bars(document.getElementById('an_dr'),Object.keys(byRole),[{color:col('--good'),data:Object.values(byRole)}]);
  // role load current sprint: capacity vs demand
- const cs=sp[C.cur-1]||sp[0],focus=num(ST.params.focus)||0.8;
+ const cs=sprintCurSp(C)||sp[0],focus=num(ST.params.focus)||0.8;
  const capRole={},demRole={};ROLES.forEach(r=>{capRole[r]=0;demRole[r]=0;});
  const csHol=(ST.calendar||[]).map(h=>typeof h==='string'?h:h.date);
  (ST.team||[]).forEach(m=>{if(capRole[m.role]!=null)capRole[m.role]+=Math.max(0,(cs.wd-num(m.absent)-vacDays(m.name,cs.a,cs.b,csHol)))*num(m.avail)*focus;});
@@ -8472,7 +8484,7 @@ function renderAnalytics(C){const v=document.getElementById('v_analytics');const
  setTimeout(()=>{
    if(aw.length)bars(document.getElementById('an_aw'),aw.slice(0,12).map(x=>esc((x.id||'')+'')),[{color:col('--warn'),data:aw.slice(0,12).map(x=>x.age)}]);
    else document.getElementById('an_aw').innerHTML='<p style="color:var(--muted);font-size:13px">Нет задач «в работе» с датой старта.</p>';
-   if(sdr.rows.length)bars(document.getElementById('an_sd'),sdr.rows.map(r=>'С'+r.s),[{color:col('--accent'),data:sdr.rows.map(r=>r.ratio)}],{pct:true});
+   if(sdr.rows.length)bars(document.getElementById('an_sd'),sdr.rows.map(r=>sprintLabel(r.s)),[{color:col('--accent'),data:sdr.rows.map(r=>r.ratio)}],{pct:true});
    else document.getElementById('an_sd').innerHTML='<p style="color:var(--muted);font-size:13px">Нет закрытых спринтов с планом и velocity.</p>';
  },0);
 }
@@ -8483,7 +8495,7 @@ function mcReleaseForecast(C){const vels=(C.vels||[]).filter(v=>v>0);if(!vels.le
  counts.sort((a,b)=>a-b);
  const q=p=>counts[Math.min(counts.length-1,Math.floor(p*counts.length))];
  const p50=q(0.5),p85=q(0.85);
- const dateFor=n=>{const idx=C.cur-1+n-1;const sp=C.sp[Math.min(C.sp.length-1,Math.max(0,idx))];return sp?sp.b:(C.curSp?C.curSp.b:new Date());};
+ const dateFor=n=>{const i0=Math.max(0,scIndex(C.cur));const sp=C.sp[Math.min(C.sp.length-1,i0+Math.max(0,n)-1)];return sp?sp.b:(C.curSp?C.curSp.b:new Date());};
  // гистограмма
  const hmap={};counts.forEach(n=>{hmap[n]=(hmap[n]||0)+1;});
  const hist=Object.keys(hmap).map(k=>({k:+k,n:hmap[k]})).sort((a,b)=>a.k-b.k);
@@ -8546,7 +8558,7 @@ function exportXlsx(){const C=compute();const s=[];
  {const im=(ST.wsjf||[]).map(r=>wsjfScore(r));const wmx=im.reduce((a,b)=>Math.max(a,b),0)||1;
   s.push({name:'WSJF',aoa:[['ID','Задача (Бэклог)','Фича','Business Value','Time Criticality','Risk Reduction','Cost of Delay','Job Size','WSJF score','Приоритет']].concat((ST.wsjf||[]).map(r=>{const sc=wsjfScore(r);return [r.id,r.task,r.name,num(r.bv),num(r.tc),num(r.rr),wsjfCoD(r),num(r.jobSize),Math.round(sc*100)/100,sc>=0.6*wmx?'Высокий':sc>=0.3*wmx?'Средний':'Низкий'];}))});}
  s.push({name:'MoSCoW',aoa:[['ID','Задача (Бэклог)','Фича / требование','Категория','Приоритет','Обоснование']].concat((ST.moscow||[]).map(m=>[m.id,m.task,m.name,m.category,(MOSCOW_META[m.category]||{}).ru||'',m.note]))});
- s.push({name:'Цели спринтов',aoa:[['ID','Спринт','Цель спринта','Статус','Задач','Готово','% факт']].concat((ST.sprintGoals||[]).slice().sort((a,b)=>num(a.sprint)-num(b.sprint)).map(g=>{const a=goalAchievement(g.sprint);return [g.id,num(g.sprint),g.goal,g.status,a?a.total:'',a?a.done:'',a?a.pct:''];}))});
+ s.push({name:'Цели спринтов',aoa:[['ID','Спринт','Цель спринта','Статус','Задач','Готово','% факт']].concat((ST.sprintGoals||[]).slice().sort((a,b)=>scOrd(a.sprint)-scOrd(b.sprint)).map(g=>{const a=goalAchievement(g.sprint);return [g.id,sprintLabel(g.sprint),g.goal,g.status,a?a.total:'',a?a.done:'',a?a.pct:''];}))});
  s.push({name:'Зависимости',aoa:[['ID','Элемент','Тип','Задача','Внешний стрим','Направление','Что именно','Спринт','Статус','Владелец','Риск']].concat((ST.deps||[]).map(d=>[d.id,d.item,d.type,d.task,d.stream,d.dir,d.desc,num(d.sprint),d.status,d.owner,d.risk]))});
  s.push({name:'FAQ',aoa:[['ID','Категория','Вопрос','Ответ']].concat((ST.faq||[]).map(f=>[f.id,f.category,f.q,f.a]))});
  s.push({name:'Груминг',aoa:[['ID','Задача (Бэклог)','Дата','Элемент бэклога','Действие','Оценка (SP)','Готовность','Ответственный','Комментарий']].concat((ST.grooming||[]).map(g=>[g.id,g.task,g.date,g.item,g.action,num(g.est),g.ready,g.owner,g.notes]))});
@@ -8622,10 +8634,10 @@ async function exportPptx(sprintSel){
   const cat=C.sp.map(x=>x.label||sprintLabel(x.s));
   ch.capvel=await chartPng('bars',cat,[{color:RCOL.accent,data:C.sp.map(x=>x.cap)},{color:RCOL.warn,data:C.sp.map(x=>x.plan)},{color:RCOL.good,data:C.sp.map(x=>x.vel||0)}]);
   ch.pct=await chartPng('bars',cat,[{color:RCOL.accent,data:C.sp.map(x=>x.pct||0)}],{pct:true});
-  ch.bugs=await chartPng('bars',C.bugsBy.map(x=>'С'+x.s),[{color:RCOL.accent,data:C.bugsBy.map(x=>x.total)},{color:RCOL.good,data:C.bugsBy.map(x=>x.closed)}]);
+  ch.bugs=await chartPng('bars',C.bugsBy.map(x=>x.label||sprintLabel(x.s)),[{color:RCOL.accent,data:C.bugsBy.map(x=>x.total)},{color:RCOL.good,data:C.bugsBy.map(x=>x.closed)}]);
   ch.ttm=await chartPng('lines',C.ttm.map(x=>x.task),[{color:RCOL.accent,data:C.ttm.map(x=>x.ttm),trend:true}],{target:T});
-  const mood=(ST.mood||[]).slice().sort((a,b)=>num(a.sprint)-num(b.sprint));
-  if(mood.length)ch.mood=await chartPng('lines',mood.map(m=>'С'+m.sprint),[{color:RCOL.good,data:mood.map(m=>num(m.mood)),trend:true}],{});
+  const mood=(ST.mood||[]).slice().sort((a,b)=>scOrd(a.sprint)-scOrd(b.sprint));
+  if(mood.length)ch.mood=await chartPng('lines',mood.map(m=>sprintLabel(m.sprint)),[{color:RCOL.good,data:mood.map(m=>num(m.mood)),trend:true}],{});
   if(typeof MOSCOW_CATS!=='undefined')ch.moscow=await chartPng('bars',MOSCOW_CATS.slice(),[{color:RCOL.accent,data:MOSCOW_CATS.map(c=>(ST.moscow||[]).filter(x=>x.category===c).length)}]);
   if((ST.radar||[]).filter(x=>x.axis).length>=3)ch.radar=await svgStrToPng(radarSvg(ST.radar||[]),460,331);
   // ---- Аналитика: все графики (сгорание, burn-up, CFD, cycle time, распределение, загрузка, дефекты) ----
@@ -8637,8 +8649,8 @@ async function exportPptx(sprintSel){
    const ideal=cats0.map((c,i)=>scope*(1-i/(cats0.length-1)));
    ch.bd=await chartPng('lines',cats0,[{color:RCOL.crit,data:rem,w:3},{color:RCOL.muted,data:ideal,dash:true,noPts:true}]);
    ch.bu=await chartPng('lines',cats0,[{color:RCOL.good,data:doneCum,w:3},{color:RCOL.accent,data:cats0.map(()=>scope),dash:true,noPts:true}]);}
-  {const N=sp.length,todo=[],prog=[],done=[];
-   for(let s=1;s<=N;s++){const ts=tasks.filter(t=>+t.sprint===s);todo.push(ts.filter(t=>t.status==='To Do').length);prog.push(ts.filter(t=>t.status==='В работе').length);done.push(ts.filter(t=>t.status==='Готово').length);}
+  {const todo=[],prog=[],done=[];
+   sp.forEach(x=>{const ts=tasks.filter(t=>+t.sprint===+x.s);todo.push(ts.filter(t=>t.status==='To Do').length);prog.push(ts.filter(t=>t.status==='В работе').length);done.push(ts.filter(t=>t.status==='Готово').length);});
    ch.cfd=await chartPng('bars',sp.map(x=>x.label||sprintLabel(x.s)),[{color:RCOL.accent,data:todo},{color:RCOL.warn,data:prog},{color:RCOL.good,data:done}]);}
   {const ctv=tasks.filter(t=>t.started&&t.done).map(t=>({id:t.id,d:Math.max(0,Math.round((pd(t.done)-pd(t.started))/MS))}));
    if(ctv.length){const ctAvg=ctv.reduce((a,b)=>a+b.d,0)/ctv.length;ch.ct=await chartPng('lines',ctv.map(x=>x.id),[{color:RCOL.accent,data:ctv.map(x=>x.d),w:2}],{target:ctAvg});}}
@@ -8646,16 +8658,16 @@ async function exportPptx(sprintSel){
    if(Object.keys(byType).length)ch.dt=await chartPng('bars',Object.keys(byType),[{color:RCOL.accent,data:Object.values(byType)}]);
    const byRole={};tasks.forEach(t=>{const k=t.role||'—';byRole[k]=(byRole[k]||0)+num(t.est);});
    if(Object.keys(byRole).length)ch.dr=await chartPng('bars',Object.keys(byRole),[{color:RCOL.good,data:Object.values(byRole)}]);}
-  try{const cs=sp[C.cur-1]||sp[0],focus=num(ST.params.focus)||0.8;const capRole={},demRole={};ROLES.forEach(r=>{capRole[r]=0;demRole[r]=0;});
+  try{const cs=sprintCurSp(C)||sp[0],focus=num(ST.params.focus)||0.8;const capRole={},demRole={};ROLES.forEach(r=>{capRole[r]=0;demRole[r]=0;});
    const csHol=(ST.calendar||[]).map(h=>typeof h==='string'?h:h.date);
    (ST.team||[]).forEach(m=>{if(capRole[m.role]!=null)capRole[m.role]+=Math.max(0,(cs.wd-num(m.absent)-vacDays(m.name,cs.a,cs.b,csHol)))*num(m.avail)*focus;});
-   tasks.filter(t=>+t.sprint===C.cur).forEach(t=>{if(demRole[t.role]!=null)demRole[t.role]+=num(t.est);});
+   tasks.filter(t=>+t.sprint===+C.cur).forEach(t=>{if(demRole[t.role]!=null)demRole[t.role]+=num(t.est);});
    ch.rl=await chartPng('bars',ROLES,[{color:RCOL.accent,data:ROLES.map(r=>Math.round(capRole[r]*10)/10)},{color:RCOL.warn,data:ROLES.map(r=>demRole[r])}]);}catch(e){}
   if(C.quarters&&C.quarters.length)ch.cap=await chartPng('bars',C.quarters.map(q=>q.q),[{color:RCOL.accent,data:C.quarters.map(q=>q.cap)},{color:RCOL.warn,data:C.quarters.map(q=>q.plan)}]);
   {const sev={Critical:0,Major:0,Minor:0};(ST.bugs||[]).forEach(b=>{if(sev[b.sev]!=null)sev[b.sev]++;});
    ch.sev=await chartPng('bars',Object.keys(sev),[{color:RCOL.crit,data:Object.values(sev)}]);}
-  {const N=ST.params.sprints||11,cr=[],pdd=[];for(let s=1;s<=N;s++){cr.push((ST.techDebt||[]).filter(t=>+t.created===s).length);pdd.push((ST.techDebt||[]).filter(t=>+t.paid===s).length);}
-   if((ST.techDebt||[]).length)ch.debt=await chartPng('bars',Array.from({length:N},(_,i)=>'С'+(i+1)),[{color:RCOL.crit,data:cr},{color:RCOL.good,data:pdd}]);}
+  {ensureSprintCal(ST);const cal=ST.sprintCal||[],cr=[],pdd=[],labs=[];cal.forEach(slot=>{const s=slot.id;labs.push(sprintLabel(s));cr.push((ST.techDebt||[]).filter(t=>+t.created===s).length);pdd.push((ST.techDebt||[]).filter(t=>+t.paid===s).length);});
+   if((ST.techDebt||[]).length)ch.debt=await chartPng('bars',labs,[{color:RCOL.crit,data:cr},{color:RCOL.good,data:pdd}]);}
   {const okr=(ST.okr||[]).filter(o=>o.kr);if(okr.length)ch.okr=await chartPng('bars',okr.map((o,i)=>String(o.kr||('KR'+(i+1))).slice(0,10)),[{color:RCOL.accent,data:okr.map(o=>num(o.target)?num(o.cur)/num(o.target):0)}],{pct:true});}
   {const rc=(ST.rice||[]).map(r=>({n:String(r.name||r.task||r.id||'').slice(0,10),s:riceScore(r)})).sort((a,b)=>b.s-a.s).slice(0,8);
    if(rc.length)ch.rice=await chartPng('bars',rc.map(x=>x.n),[{color:RCOL.accent,data:rc.map(x=>Math.round(x.s*10)/10)}]);}
@@ -8799,9 +8811,12 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.29.0';const APP_DATE='2026-12-11';
+const APP_VERSION='2.29.1';const APP_DATE='2026-12-11';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+ {v:'2.29.1',date:'2026-12-11',items:[
+   'Календарь спринтов: CFD, программная доска PI, EDA-кросстаб, резерв Ганта, загрузка по ролям, Монте-Карло P50/P85 и техдолг в PPTX считают по id слотов, а не по порядковым 1…N.',
+   'Помощник принимает «спринт 4» и «Q3.C4-2026» для авто-набора, переноса и carryover; фильтр спринтов на Ганте и отчёты используют подписи Q.C.']},
  {v:'2.29.0',date:'2026-12-11',items:[
    'Календарь спринтов: год → Q1–Q4 × C1–C6 (C6 — I&P), подпись вида Q3.C3-2026. Стабильные id слотов в данных; в «Параметрах» — таблица календаря. Релизы, бэклог, Гант и ритуалы показывают подписи слотов.',
    'Перенос незавершённых и авто-набор идут по следующему слоту календаря; старые порядковые номера 1…N при загрузке мигрируют в id слотов.']},
@@ -10116,7 +10131,7 @@ function streamAgg(M,states,pi){const ok=M.filter(y=>y.m).map(y=>y.m),s=k=>ok.re
 /* Сигналы «Требует внимания»: команда → боковая панель, стрим → раздел с причиной. */
 function streamAlerts(M,A,pi){const out=[],add=(lvl,txt,act)=>out.push({lvl,txt,act});
  M.forEach(({x,m})=>{if(!m)return;const n=x.team.name;
-  if(m.risk&&m.risk.score>=60)add('crit',n+': высокий риск срыва спринта #'+m.cur+' ('+m.risk.score+'/100)',{team:x.team.id});
+  if(m.risk&&m.risk.score>=60)add('crit',n+': высокий риск срыва '+sprintLabel(m.cur)+' ('+m.risk.score+'/100)',{team:x.team.id});
   if(m.load!=null&&m.load>1.1)add('warn',n+': перегруз ёмкости '+pctf(m.load),{team:x.team.id});
   if(m.crit)add('crit',n+': критичных багов — '+m.crit,{team:x.team.id});
   if(m.impAge>7)add('warn',n+': импедимент открыт '+m.impAge+' дн.',{team:x.team.id});
@@ -10133,7 +10148,7 @@ function streamAlerts(M,A,pi){const out=[],add=(lvl,txt,act)=>out.push({lvl,txt,
 const R3=(v,g,w,inv)=>v==null?'neut':inv?(v<=g?'good':v<=w?'warn':'crit'):(v>=g?'good':v>=w?'warn':'crit');
 const MCOLS={
  vel:{l:'Velocity',f:m=>fmt(m.avgVel,1),r:()=>'neut'},
- sprint:{l:'Спринт',f:m=>m.risk?'#'+m.cur+' · '+fmt(m.risk.done)+'/'+fmt(m.risk.plan):'#'+m.cur,r:m=>m.risk?R3(m.risk.plan?m.risk.done/m.risk.plan:1,0.7,0.4):'neut'},
+ sprint:{l:'Спринт',f:m=>m.risk?sprintLabel(m.cur)+' · '+fmt(m.risk.done)+'/'+fmt(m.risk.plan):sprintLabel(m.cur),r:m=>m.risk?R3(m.risk.plan?m.risk.done/m.risk.plan:1,0.7,0.4):'neut'},
  risk:{l:'Риск срыва',f:m=>m.risk?m.risk.level:'—',r:m=>m.risk?(m.risk.score>=60?'crit':m.risk.score>=30?'warn':'good'):'neut'},
  health:{l:'Health',f:m=>pctf(m.health),r:m=>R3(m.health,0.7,0.5)},
  sayDo:{l:'Say/Do',f:m=>pctf(m.sayDo),r:m=>R3(m.sayDo,0.85,0.7)},
@@ -10684,15 +10699,15 @@ startAnalytics();setInterval(startAnalytics,30000);
   if(/(что в|какие разделы в|состав)\s.*(блок|групп)/.test(s)){const ga=groupAnswer(s);if(ga)return ga;}
   // --- команды-действия (нужны права редактора) ---
   const canDo=(typeof PERM!=='undefined'&&PERM.canEdit);
-  if(/(набери|авто.?набор|заполни).{0,12}спринт/.test(s)){const m=s.match(/спринт[а-я]*\s*#?(\d+)/);if(!m)return {t:'Укажите номер спринта, например «набери спринт 4».'};if(!canDo)return {t:'Действие доступно редактору/администратору.'};autoFillSprint(+m[1]);return {t:'Выполняю авто-набор спринта #'+m[1]+' по ёмкости.',goto:'roadmap'};}
+  if(/(набери|авто.?набор|заполни).{0,12}спринт/.test(s)){const m=s.match(/спринт[а-я]*\s*#?\s*(Q\s*\d\s*\.?\s*C\s*\d(?:\s*[-–]?\s*\d{4})?|\d+)/i);const sid=m?sprintRef(m[1]):null;if(!sid)return {t:'Укажите спринт: «набери спринт 4» или «набери спринт Q3.C4-2026».'};if(!canDo)return {t:'Действие доступно редактору/администратору.'};autoFillSprint(sid);return {t:'Выполняю авто-набор '+sprintLabel(sid)+' по ёмкости.',goto:'roadmap'};}
   if(/(сортир|упоряд|приоритет).{0,10}бэклог|бэклог.{0,10}приоритет/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};sortBacklogByPriority();return {t:'Сортирую бэклог по приоритету (MoSCoW → RICE).',goto:'backlog'};}
   if(/(исправь|почини|проверь).{0,10}данн|проверк.{0,6}данн/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const fx=dataChecks().filter(i=>i.fix);if(!fx.length)return {t:'Проблем для авто-исправления не найдено.',goto:'checks'};fx.forEach(i=>i.fix());save();views();activate('checks');return {t:'Исправлено автоматически: '+fx.length+' проблем(ы).',goto:'checks'};}
-  if(/(перенеси|перемести).{0,20}спринт/.test(s)&&/т-?\d+|t-?\d+/.test(s)){const im=s.match(/t-?(\d+)/),sm=s.match(/спринт[а-я]*\s*#?(\d+)/);if(im&&sm){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const tid='T-'+String(im[1]).padStart(2,'0');const t=(ST.tasks||[]).find(x=>String(x.id).toUpperCase()===tid);if(!t)return {t:'Задача '+tid+' не найдена.'};t.sprint=+sm[1];save();views();activate('backlog');return {t:tid+' перенесена в спринт #'+sm[1]+'.',goto:'roadmap'};}}
+  if(/(перенеси|перемести).{0,20}спринт/.test(s)&&/т-?\d+|t-?\d+/.test(s)){const im=s.match(/t-?(\d+)/),sm=s.match(/спринт[а-я]*\s*#?\s*(Q\s*\d\s*\.?\s*C\s*\d(?:\s*[-–]?\s*\d{4})?|\d+)/i);if(im&&sm){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const tid='T-'+String(im[1]).padStart(2,'0'),sid=sprintRef(sm[1]);const t=(ST.tasks||[]).find(x=>String(x.id).toUpperCase()===tid);if(!t)return {t:'Задача '+tid+' не найдена.'};if(!sid)return {t:'Не понял спринт — укажите номер или Q3.C4-2026.'};t.sprint=sid;save();views();activate('backlog');return {t:tid+' перенесена в '+sprintLabel(sid)+'.',goto:'roadmap'};}}
   if(/(создай|добавь|нов(ая|ую)).{0,8}задач/.test(s)){if(!canDo)return {t:'Создание задач доступно редактору/администратору.'};let title=q.replace(/.*?задач[а-яё]*/i,'').replace(/^[\s:—–-]+/,'').trim()||'Новая задача';const tks=ST.tasks||(ST.tasks=[]);const id=genId(tks,'id','T-');tks.push({id:id,title:title,assignee:'',role:'',type:'Задача',est:0,status:'To Do',sprint:'',dep:'',started:'',done:'',added:true});save();views();activate('backlog');return {t:'Создал задачу '+id+': «'+title+'».',goto:'backlog'};}
   if(/(добав|занеси|разбери|отправ).{0,16}груминг|груминг.{0,16}(незаполн|незакрыт|не разобр|все)/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const n=groomUngroomed();return {t:n?('Добавлено в груминг: '+n+' задач(и) без разбора.'):'Все задачи уже есть в груминге.',goto:'grooming'};}
   if(/(синхрон|обнов).{0,16}(готовн|dor|dod задач)/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const n=syncReadiness();save();views();activate('backlog');return {t:'Готовность (DoR) синхронизирована с задачами: '+n+' изменений.',goto:'backlog'};}
-  if(/(перенеси|перенос|carry).{0,20}(незаверш|неготов|остав|хвост)/.test(s)||/(перенеси|перенос).{0,10}спринт(?!.*t-?\d)/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const m=s.match(/спринт[а-я]*\s*#?(\d+)/);carryoverSprint(m?+m[1]:null);return {t:'Переношу незавершённые задачи'+(m?' из спринта #'+m[1]:'')+' в следующий спринт.',goto:'roadmap'};}
-  if(/(риск.*срыв|срыв.*спринт|прогноз.*спринт|успе.*спринт|спринт.*успе)/.test(s)){const r=sprintRisk(C);if(!r)return {t:'Недостаточно данных для прогноза.'};return {t:'Риск срыва спринта #'+r.cur+': '+r.level+' ('+r.score+'/100).'+(r.reasons.length?'\n• '+r.reasons.join('\n• '):''),goto:'dash'};}
+  if(/(перенеси|перенос|carry).{0,20}(незаверш|неготов|остав|хвост)/.test(s)||/(перенеси|перенос).{0,10}спринт(?!.*t-?\d)/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};const m=s.match(/спринт[а-я]*\s*#?\s*(Q\s*\d\s*\.?\s*C\s*\d(?:\s*[-–]?\s*\d{4})?|\d+)/i);const sid=m?sprintRef(m[1]):null;carryoverSprint(sid);return {t:'Переношу незавершённые задачи'+(sid?' из '+sprintLabel(sid):'')+' в следующий слот календаря.',goto:'roadmap'};}
+  if(/(риск.*срыв|срыв.*спринт|прогноз.*спринт|успе.*спринт|спринт.*успе)/.test(s)){const r=sprintRisk(C);if(!r)return {t:'Недостаточно данных для прогноза.'};return {t:'Риск срыва '+sprintLabel(r.cur)+': '+r.level+' ('+r.score+'/100).'+(r.reasons.length?'\n• '+r.reasons.join('\n• '):''),goto:'dash'};}
   if(/(эскалир|эскалац|escalate).{0,14}(блок|баг|дефект|зависим)?/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};escalateBlockers();return {t:'Эскалирую блокеры и критичные дефекты (Opsgenie + Slack).',goto:'deps'};}
   if(/(опубликуй|публикац|отправь).{0,16}(отчёт|отчет|спринт|сводк)/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};publishSprintReport();return {t:'Публикую отчёт по спринту (Confluence + Slack).',goto:'dash'};}
   if(/(синхрониз|подтяни|sync).{0,10}(jira|джир|задач.*jira)/.test(s)||/jira.*синхрон/.test(s)){if(!canDo)return {t:'Действие доступно редактору/администратору.'};jiraSync();return {t:'Синхронизирую статусы задач из Jira.',goto:'integrations'};}
