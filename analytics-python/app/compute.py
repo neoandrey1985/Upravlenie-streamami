@@ -29,19 +29,175 @@ def qof(d):
     return f"Q{(d.month - 1) // 3 + 1} {d.year}"
 
 
+def sc_id(y, q, c):
+    return int(y) * 100 + (int(q) - 1) * 6 + int(c)
+
+
+def sc_parts(sid):
+    try:
+        sid = int(sid)
+    except (TypeError, ValueError):
+        return None
+    if not sid:
+        return None
+    y, rem = divmod(sid, 100)
+    if y < 1990 or rem < 1 or rem > 24:
+        return None
+    q = (rem + 5) // 6
+    c = ((rem - 1) % 6) + 1
+    return {"y": y, "q": q, "c": c, "ip": c == 6}
+
+
+def sprint_label(sid):
+    p = sc_parts(sid)
+    if p:
+        return f"Q{p['q']}.C{p['c']}-{p['y']}"
+    return f"С#{sid}" if sid or sid == 0 else "—"
+
+
+def build_sprint_cal(start_iso, n):
+    start = pdate(start_iso) or date(2026, 8, 3)
+    n = max(1, min(96, int(num(n) or 24)))
+    y, q, c = start.year, (start.month - 1) // 3 + 1, 1
+    a, out = start, []
+    for _ in range(n):
+        out.append({
+            "id": sc_id(y, q, c), "y": y, "q": q, "c": c,
+            "a": a.isoformat(), "b": (a + timedelta(days=11)).isoformat(),
+            "ip": c == 6,
+        })
+        c += 1
+        if c > 6:
+            c, q = 1, q + 1
+            if q > 4:
+                q, y = 1, y + 1
+        a = a + timedelta(days=14)
+    return out
+
+
+def _old_style(v):
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return False
+    return 1 <= n <= 48
+
+
+def _look_sprint_vals(st):
+    vals = []
+
+    def push(v):
+        if v != "" and v is not None:
+            try:
+                vals.append(int(v))
+            except (TypeError, ValueError):
+                pass
+
+    for t in st.get("tasks", []):
+        push(t.get("sprint"))
+    for m in st.get("milestones", []):
+        push(m.get("sprint"))
+    for b in st.get("bugs", []):
+        push(b.get("sprint"))
+    for r in st.get("releases", []):
+        push(r.get("sfrom"))
+        push(r.get("sto"))
+    for g in st.get("sprintGoals", []):
+        push(g.get("sprint"))
+    for x in st.get("deps", []):
+        push(x.get("sprint"))
+    for x in st.get("reviews", []):
+        push(x.get("sprint"))
+    return vals
+
+
+def _touch_sprint_fields(st, remap):
+    def rv(v):
+        if v == "" or v is None:
+            return v
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            return v
+        return remap.get(n, n) if _old_style(n) else n
+
+    def touch(arr, keys):
+        for row in arr or []:
+            for k in keys:
+                if row.get(k) not in ("", None):
+                    row[k] = rv(row[k])
+
+    touch(st.get("tasks"), ["sprint"])
+    touch(st.get("milestones"), ["sprint"])
+    touch(st.get("bugs"), ["sprint"])
+    touch(st.get("sprintGoals"), ["sprint"])
+    touch(st.get("deps"), ["sprint"])
+    touch(st.get("reviews"), ["sprint"])
+    touch(st.get("demo"), ["sprint"])
+    touch(st.get("daily"), ["sprint"])
+    touch(st.get("retro"), ["sprint"])
+    touch(st.get("mood"), ["sprint"])
+    touch(st.get("kudos"), ["sprint"])
+    touch(st.get("experiments"), ["sprint"])
+    touch(st.get("impediments"), ["sprint"])
+    touch(st.get("lessons"), ["sprint"])
+    touch(st.get("teamHealth"), ["sprint"])
+    touch(st.get("scopeLog"), ["sprint"])
+    touch(st.get("techDebt"), ["created", "paid", "sprint"])
+    touch(st.get("releases"), ["sfrom", "sto"])
+    return st
+
+
+def ensure_sprint_cal(st):
+    P = st.setdefault("params", {})
+    count = max(int(num(P.get("sprints")) or 11), 1)
+    look = _look_sprint_vals(st)
+    old_max = max((v for v in look if _old_style(v)), default=0)
+    cal = st.get("sprintCal")
+    has_cal = isinstance(cal, list) and cal and all(x and sc_parts(x.get("id")) for x in cal)
+    if not has_cal:
+        st["sprintCal"] = build_sprint_cal(P.get("start") or "2026-08-03", max(count, old_max, 6))
+        P["sprints"] = len(st["sprintCal"])
+    elif int(num(P.get("sprints")) or 0) != len(st["sprintCal"]):
+        P["sprints"] = len(st["sprintCal"])
+    remap = {i + 1: slot["id"] for i, slot in enumerate(st["sprintCal"])}
+    if any(_old_style(v) and v in remap for v in look):
+        _touch_sprint_fields(st, remap)
+    return st
+
+
+def sc_index(sid, cal):
+    try:
+        sid = int(sid)
+    except (TypeError, ValueError):
+        return -1
+    for i, slot in enumerate(cal or []):
+        if int(slot.get("id") or 0) == sid:
+            return i
+    return -1
+
+
+def sc_ord(sid, cal):
+    i = sc_index(sid, cal)
+    return i if i >= 0 else int(num(sid))
+
+
 def sprints_of(st):
+    ensure_sprint_cal(st)
     P = st.get("params", {})
     start = pdate(P.get("start")) or date(2026, 8, 3)
     today = pdate(P.get("today")) or date.today()
-    N = int(P.get("sprints") or 11)
     focus = num(P.get("focus")) or 0.8
-    hol = {h["date"] for h in st.get("calendar", []) if h.get("date")}
+    hol = {h["date"] for h in st.get("calendar", []) if isinstance(h, dict) and h.get("date")}
+    hol |= {h for h in st.get("calendar", []) if isinstance(h, str)}
     team = st.get("team", [])
     tasks = st.get("tasks", [])
+    cal = st.get("sprintCal") or build_sprint_cal(P.get("start"), P.get("sprints") or 11)
     sp = []
-    for s in range(1, N + 1):
-        a = start + timedelta(days=(s - 1) * 14)
-        b = start + timedelta(days=(s - 1) * 14 + 11)
+    for slot in cal:
+        s = int(slot["id"])
+        a = pdate(slot["a"])
+        b = pdate(slot["b"])
         wd = networkdays(a, b, hol)
         cap = sum((wd - num(m.get("absent"))) * num(m.get("avail")) * focus for m in team)
         plan = sum(num(t.get("est")) for t in tasks if int(t.get("sprint") or 0) == s)
@@ -50,16 +206,18 @@ def sprints_of(st):
                    if int(t.get("sprint") or 0) == s and t.get("status") == "Готово")
                if status == "Закрыт" else None)
         pct = (vel / plan) if (plan and vel is not None) else None
-        sp.append({"s": s, "a": a, "b": b, "wd": wd, "cap": round(cap * 10) / 10,
-                   "plan": plan, "vel": vel, "status": status, "pct": pct})
-    return sp, start, today, N
+        sp.append({"s": s, "label": sprint_label(s), "y": slot["y"], "q": slot["q"], "c": slot["c"],
+                   "ip": bool(slot.get("ip")), "a": a, "b": b, "wd": wd,
+                   "cap": round(cap * 10) / 10, "plan": plan, "vel": vel, "status": status, "pct": pct})
+    return sp, start, today, len(sp), cal
 
 
 def compute(st):
-    sp, start, today, N = sprints_of(st)
+    sp, start, today, N, cal = sprints_of(st)
     tasks = st.get("tasks", [])
     started = sum(1 for x in sp if today >= x["a"])
-    cur = max(1, min(N, started)) if sp else 1
+    cur_ix = max(0, min(N - 1, started - 1)) if sp else 0
+    cur = sp[cur_ix]["s"] if sp else 1
     closed = [x for x in sp if x["status"] == "Закрыт"]
     vels = [x["vel"] for x in closed if x["vel"] not in (None, 0)]
     avg_vel = sum(vels) / len(vels) if vels else 0
@@ -67,13 +225,18 @@ def compute(st):
     dod_pct = (sum(1 for d in dod if d.get("done")) / len(dod)) if dod else 0
 
     def rel_date(r):
-        idx = int(r["sto"]) - 1
-        return sp[idx]["b"] if 0 <= idx < len(sp) else None
+        for x in sp:
+            if int(x["s"]) == int(r["sto"]):
+                return x["b"]
+        return None
+
+    def rel_ord(sid):
+        return sc_ord(sid, cal)
 
     ttmv = []
     for t in tasks:
         r = next((r for r in st.get("releases", [])
-                  if int(r["sfrom"]) <= int(t.get("sprint") or 0) <= int(r["sto"])), None)
+                  if rel_ord(r["sfrom"]) <= rel_ord(t.get("sprint") or 0) <= rel_ord(r["sto"])), None)
         if r and t.get("started"):
             rd = rel_date(r)
             sd = pdate(t["started"])
@@ -100,9 +263,10 @@ def compute(st):
 
     qmap, qord = {}, []
     for x in sp:
-        q = qof(x["a"])
+        q = f"Q{x['q']}-{x['y']}"
+        label = f"Q{x['q']} {x['y']}"
         if q not in qmap:
-            qmap[q] = {"q": q, "n": 0, "cap": 0.0, "plan": 0.0, "vel": 0.0, "hasVel": False}
+            qmap[q] = {"q": label, "n": 0, "cap": 0.0, "plan": 0.0, "vel": 0.0, "hasVel": False}
             qord.append(q)
         o = qmap[q]
         o["n"] += 1
@@ -177,7 +341,7 @@ def rice_ranked(st):
 def burndown(st):
     sp, *_ = sprints_of(st)
     scope = sum(num(t.get("est")) for t in st.get("tasks", []))
-    cats = ["С0"] + [f"С{x['s']}" for x in sp]
+    cats = ["0"] + [x.get("label") or sprint_label(x["s"]) for x in sp]
     cum, remaining, done_cum, stop = 0, [scope], [0], False
     for x in sp:
         if x["vel"] is None or stop:
