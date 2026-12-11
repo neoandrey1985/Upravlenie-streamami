@@ -21,7 +21,7 @@ TITLE = "Конференции ВКС"
 SUB = "Комната на дэйли, груминге, демо, ретро и PI стрима."
 BODY = [
     "•  Постоянная ссылка: Телемост, Dion, Zoom или своя — либо комната «В приложении».",
-    "•  Таймер ритуала и повестка собираются из данных этого раздела.",
+    "•  Таймер ВКС и повестка собираются из данных этого раздела.",
     "•  У каждой команды своя комната. Комната PI одна на весь стрим.",
     "•  Запись спринта хранится в карточке и скачивается оттуда.",
 ]
@@ -36,7 +36,7 @@ PI = [
     "•  Параметры PI: старт, число итераций, несколько PI.",
     "•  Карточка конференции PI: ссылка или комната в приложении, одна на стрим.",
 ]
-ITOG_EXTRA = "•  Конференции ритуалов: ссылка или комната в приложении, своя у команды и одна на PI"
+ITOG_EXTRA = "•  Конференции ВКС: ссылка или комната в приложении, своя у команды и одна на PI"
 
 
 def texts(slide):
@@ -163,7 +163,7 @@ def main():
     itog = next(s for s in prs.slides if title_equals(s, "Итог"))
     body = next(sh for sh in texts(itog) if sh.text_frame.text.strip().startswith("•"))
     lines = [ln.strip() for ln in body.text_frame.text.splitlines() if ln.strip()]
-    if not any(ln.startswith("•  Конференции ритуалов") for ln in lines):
+    if not any(ln.startswith("•  Конференции ВКС") or ln.startswith("•  Конференции ритуалов") for ln in lines):
         lines.append(ITOG_EXTRA)
         set_paras(body, lines)
 
