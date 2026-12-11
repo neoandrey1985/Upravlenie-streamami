@@ -1168,8 +1168,12 @@ def main():
               const weekTicks=document.querySelectorAll('#hg_root .hg-head .hg-tick').length;
               const sc2=document.querySelector('#hg_root [data-hgsc]');sc2.value='quarter';sc2.dispatchEvent(new Event('change',{bubbles:true}));await tick();const q=[...document.querySelectorAll('#hg_root .hg-head .hg-tick')].map(x=>x.textContent).join('|');
               HG.scale='fit';lsSetS('hg_scale','fit');hgRefresh();await tick();
-              // вехи и релизы
-              const ms=[...document.querySelectorAll('#hg_root .hg-msf')].map(x=>x.textContent).join(' | '),msl=document.querySelectorAll('#hg_root .hg-row[data-hgrow] .hg-msl').length>0;
+              // вехи и релизы (подписи не наезжают: пересекающиеся по X — на разных рядах)
+              if(typeof hgMsResolve==='function')hgMsResolve();
+              const msEls=[...document.querySelectorAll('#hg_root .hg-msf')],ms=msEls.map(x=>x.textContent).join(' | '),msl=document.querySelectorAll('#hg_root .hg-row[data-hgrow] .hg-msl').length>0;
+              const msBox=msEls.map(el=>{const r=el.getBoundingClientRect();return {t:Math.round(r.top),l:r.left,r:r.right};});
+              let msOverlap=false;for(let i=0;i<msBox.length;i++)for(let j=i+1;j<msBox.length;j++){const a=msBox[i],b=msBox[j];if(a.t===b.t&&a.l<b.r-1&&b.l<a.r-1)msOverlap=true;}
+              const msLanes=new Set(msEls.map(el=>el.style.top)).size;
               // фильтры и поиск
               HG.f.q='оплат';hgRefresh();await tick();const qRows=rows(),found=(document.querySelector('#hg_root .hg-found')||{}).textContent||'';
               HG.f={role:'QA'};hgRefresh();await tick();const qa=rows().filter(id=>g(id)&&g(id).role==='QA'),qaAll=ST.tasks.filter(x=>x.role==='QA').every(x=>rows().includes(x.id));
@@ -1193,7 +1197,7 @@ def main():
               // экспорт
               const xl=await hgExport('xlsx',true),png=await hgExport('png',true),sheet=hgSheet();
               window.jspdf={jsPDF:function(o){this.o=o;this.addImage=()=>{};this.output=()=>new Blob(['%PDF'],{type:'application/pdf'});}};const pdf=await hgExport('pdf',true);
-              return {fitPx,wide,scrolled,sticky,weekTicks,q,ms,msl,qRows,found,qa:qa.length,qaAll,critOk,critN:crit.size,reset,slackCell,colStored,base,tip,moved,shift,bl,kpiShift,undone,fc:!!fc,fcBar,lb,
+              return {fitPx,wide,scrolled,sticky,weekTicks,q,ms,msl,msOverlap,msLanes,qRows,found,qa:qa.length,qaAll,critOk,critN:crit.size,reset,slackCell,colStored,base,tip,moved,shift,bl,kpiShift,undone,fc:!!fc,fcBar,lb,
                xl:xl&&xl.size,png:png&&png.type,sheetRows:sheet.aoa.length,sheetCols:sheet.aoa[0].length,pdf:pdf&&pdf.type,errs};
              }catch(e){return 'ERR:'+e.message+' '+e.stack;}finally{window.removeEventListener('error',h);window.confirm=keepC;window.jspdf=keepJ;ST.tasks=JSON.parse(keepT);save();
               Object.assign(HG,{level:2,open:{},scale:'fit',cols:[],f:{},critOnly:false,load:false,marks:true});lsSetS('hg_scale','fit');views();activate('dash');}}""")
@@ -1202,6 +1206,7 @@ def main():
             assert not r['fitPx'] and r['wide'] and r['scrolled'] and r['sticky'] == 'sticky' and r['weekTicks'] > 8, 'scale: px timeline, scroll to today, sticky labels: ' + str(r)
             assert 'Q4 2026' in r['q'], 'quarter ticks: ' + r['q']
             assert 'R-1' in r['ms'] and 'Старт проекта' in r['ms'] and r['msl'], 'milestones and releases on the scale: ' + r['ms']
+            assert not r['msOverlap'] and r['msLanes'] >= 1, 'milestone labels must not overlap: ' + str({k: r[k] for k in ('msOverlap', 'msLanes', 'ms')})
             assert {'T-13', 'FE-2', 'E-1'} <= set(r['qRows']) and 'T-02' not in r['qRows'] and 'Найдено' in r['found'], 'search keeps ancestors: ' + str(r['qRows'])
             assert r['qa'] >= 2 and r['qaAll'] and r['critOk'] and r['critN'] > 0 and r['reset'], 'filters by role / critical path / reset: ' + str(r)
             assert 'спр.' in (r['slackCell'] or '') and r['colStored'] == 'slack', 'slack column: ' + str(r['slackCell'])

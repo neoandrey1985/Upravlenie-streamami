@@ -806,7 +806,7 @@ button.hg-kpi{cursor:pointer}button.hg-kpi:hover{border-color:var(--accent)}.hg-
 .hg-c{flex:none;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hg-st{font-size:11px}.hg-st-d{color:var(--good)}.hg-st-w{color:var(--accent)}
 .hg-neg{color:var(--crit);font-weight:700}.hg-hit .hg-tt{color:var(--accent);font-weight:700}
 .hg-tick.mn{border-left-style:dotted;opacity:.4}
-.hg-msrow,.hg-msrow .hg-tl{min-height:40px}.hg-msf.lo{top:21px}.hg-msf{position:absolute;top:3px;font-size:11px;white-space:nowrap;padding-left:3px;border-left:2px solid currentColor;line-height:16px;font-weight:600}
+.hg-msrow,.hg-msrow .hg-tl{min-height:40px}.hg-msf{position:absolute;top:3px;font-size:11px;white-space:nowrap;padding-left:3px;border-left:2px solid currentColor;line-height:16px;font-weight:600;z-index:1}
 .hg-msf.rel{color:var(--crit)}.hg-msf.ms{color:var(--accent)}.hg-msl{position:absolute;top:0;bottom:0;border-left:1.5px dashed var(--accent);opacity:.45}.hg-msl.rel{border-left-color:var(--crit)}
 .hg-bl{position:absolute;top:4px;height:20px;border:1.5px dashed color-mix(in srgb,var(--ink) 50%,transparent);border-radius:5px;box-sizing:border-box}
 .hg-shift{position:absolute;top:7px;font-size:10.5px;font-weight:700;color:var(--good);white-space:nowrap}.hg-shift.late{color:var(--crit)}
@@ -5376,9 +5376,9 @@ function hganttView(){hgPre();const w=document.createElement('div');w.id='hg_roo
  h+=`<div class="hg-scroll"><div class="hg-grid${ppd?' hg-px':''}${HG.dense?' hg-dense':''}${chain?' hg-focusing':''}" style="--hgl:${hgl};--hgw:${ppd?Math.ceil(days*ppd)+'px':'1fr'}" data-span="${+lo}:${+end}">`
   +`<div class="hg-row hg-head"><div class="hg-l"><span class="hg-tt">Элемент · объём · прогресс</span>${cols.map(c=>`<span class="hg-c" style="width:${c[2]}px">${c[1]}</span>`).join('')}</div>`
   +`<div class="hg-tl">${ticks.map(([d,l,mj])=>`<span class="hg-tick${mj?'':' mn'}" style="left:${pos(d)}${U}">${mj?'<b>'+esc(l.split(' ')[0])+'</b> '+esc(l.split(' ').slice(1).join(' ')):esc(l)}</span>`).join('')}</div></div>`;
- if(msl.length){const by={};msl.forEach(m=>{const k=+m[0];(by[k]=by[k]||[]).push(m);});   // одна дата — одна подпись; соседние — в два ряда
-  h+=`<div class="hg-row hg-head hg-msrow"><div class="hg-l"><span class="hg-tt">Вехи и релизы</span></div><div class="hg-tl">${Object.keys(by).sort((x,y)=>x-y).map((k,i)=>{const l=by[k],d=new Date(+k),c=l.some(m=>m[1]==='rel')?'rel':'ms';
-   return `<span class="hg-msf ${c}${i%2?' lo':''}" style="left:${pos(d)}${U}" title="${esc(l.map(m=>m[2]+(m[3]?' · '+m[3]:'')).join('\n')+'\n'+fmtd(d))}">${esc(l.map(m=>m[2]).join(' · '))}</span>`;}).join('')}</div></div>`;}
+ if(msl.length){const by={};msl.forEach(m=>{const k=+m[0];(by[k]=by[k]||[]).push(m);});   // одна дата — одна подпись; пересекающиеся по ширине — в разные ряды (hgMsResolve)
+  h+=`<div class="hg-row hg-head hg-msrow"><div class="hg-l"><span class="hg-tt">Вехи и релизы</span></div><div class="hg-tl">${Object.keys(by).sort((x,y)=>x-y).map(k=>{const l=by[k],d=new Date(+k),c=l.some(m=>m[1]==='rel')?'rel':'ms';
+   return `<span class="hg-msf ${c}" style="left:${pos(d)}${U}" title="${esc(l.map(m=>m[2]+(m[3]?' · '+m[3]:'')).join('\n')+'\n'+fmtd(d))}">${esc(l.map(m=>m[2]).join(' · '))}</span>`;}).join('')}</div></div>`;}
  all.forEach(([x,d,vis])=>{if(!vis)return;const t=x.t,sum=x.ch.length>0,op=filt||hgOpen(x,d),r=hgRank(t),pc=x.sp?x.done/x.sp:(t.status==='Готово'?1:0);
   const tip=`${t.id} ${t.title||''} · план ${x.a?fmtd(x.a)+'–'+fmtd(x.b):'—'} · факт ${x.fA?fmtd(x.fA)+'–'+(x.fB?fmtd(x.fB):'…'):'—'} · ${fmt(x.done,1)} из ${fmt(x.sp,1)} SP`+(sum?` · вложено ${x.n}`:'')+(x.over?` · просрочено ${x.over}`:'')
    +(x.bl?` · базовый план ${fmtd(x.bl.a)}–${fmtd(x.bl.b)}${x.shift?' (сдвиг '+hgDur(x.shift)+')':''}`:'')+(x.fc?` · прогноз ${fmtd(x.fc)}`:'');
@@ -5429,7 +5429,14 @@ function hganttView(){hgPre();const w=document.createElement('div');w.id='hg_roo
    +`У родителя: начало — самое раннее у потомков, завершение — когда этап завершён у всех потомков, где он начат.</p></div>`;}
  leg+='<p class="md-note">Клик по строке или полосе — фокус на её цепочке (Esc — снять); клик по названию — зависимости и этапы; ID — открыть в «Бэклоге».</p>';
  h=h.replace('%%HGLEG%%',leg);
- w.innerHTML=h;setTimeout(hgDrawLinks,0);return w;}
+ w.innerHTML=h;setTimeout(()=>{hgMsResolve();hgDrawLinks();},0);return w;}
+/* Подписи «Вехи и релизы»: развести по рядам, если по горизонтали пересекаются (иначе при «Вписать» текст наезжает). */
+function hgMsResolve(){const row=document.querySelector('#hg_root .hg-msrow');if(!row)return;
+ const tl=row.querySelector('.hg-tl'),els=[...tl.querySelectorAll('.hg-msf')].sort((a,b)=>a.offsetLeft-b.offsetLeft||a.textContent.length-b.textContent.length);
+ if(!els.length)return;const LH=17,GAP=6,ends=[];
+ els.forEach(el=>{const left=el.offsetLeft,right=left+Math.max(el.offsetWidth,1)+GAP;let lane=0;
+  while(lane<ends.length&&left<ends[lane])lane++;if(lane===ends.length)ends.push(0);ends[lane]=right;el.style.top=(3+lane*LH)+'px';});
+ const h=Math.max(40,6+ends.length*LH);row.style.minHeight=h+'px';tl.style.minHeight=h+'px';}
 /* Стрелки зависимостей: от конца плановой полосы предшественника к началу преемника. Если элемент скрыт свёрнутым
    уровнем, связь переносится на ближайшего видимого предка (пунктир, ×N); связи внутри одной ветки не рисуются. */
 function hgDrawLinks(){const root=document.getElementById('hg_root'),grid=root&&root.querySelector('.hg-grid');if(!grid)return;
@@ -5472,7 +5479,7 @@ document.addEventListener('mouseover',e=>{const g=e.target.closest('#hg_root .hg
  document.querySelectorAll('#hg_root .hg-row.hg-hl').forEach(r=>r.classList.remove('hg-hl'));
  [a,b].forEach(id=>{const r=document.querySelector('#hg_root .hg-row[data-hgrow="'+CSS.escape(id)+'"]');if(r)r.classList.add('hg-hl');});});
 document.addEventListener('mouseout',e=>{if(e.target.closest('#hg_root .hg-ln'))document.querySelectorAll('#hg_root .hg-row.hg-hl').forEach(r=>r.classList.remove('hg-hl'));});
-window.addEventListener('resize',()=>{clearTimeout(HG.rt);HG.rt=setTimeout(hgDrawLinks,120);});
+window.addEventListener('resize',()=>{clearTimeout(HG.rt);HG.rt=setTimeout(()=>{hgMsResolve();hgDrawLinks();},120);});
 function hgFind(id){let r=null;const go=l=>l.forEach(x=>{if(r)return;if(x.t.id===id)r=x;else go(x.ch);});go(hgTree().nodes);return r;}
 function hgStagesOpen(id){const node=hgFind(id),t=(ST.tasks||[]).find(x=>x.id===id);
  if(!t){toast(node?'Метки этого элемента собираются автоматически из вложенных историй':'Элемент не найден');return;}
@@ -5502,7 +5509,7 @@ function hgStagesOpen(id){const node=hgFind(id),t=(ST.tasks||[]).find(x=>x.id===
 document.addEventListener('click',e=>{const b=e.target.closest('#hg_root [data-hgs]');if(b)hgStagesOpen(b.dataset.hgs);});
 function hgRefresh(){const o=document.getElementById('hg_root');if(!o)return;const a=document.activeElement,q=!!(a&&a.matches&&a.matches('[data-hgq]')),os=o.querySelector('.hg-scroll'),sl=os?os.scrollLeft:0;
  o.replaceWith(hganttView());const n=document.getElementById('hg_root'),ns=n&&n.querySelector('.hg-scroll');if(ns)ns.scrollLeft=sl;
- if(q){const i=n.querySelector('[data-hgq]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}}hgDrawLinks();}
+ if(q){const i=n.querySelector('[data-hgq]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}}hgMsResolve();hgDrawLinks();}
 /* ---- Гант по иерархии: обработчики масштаба, колонок, фильтров, показа, базового плана, перетаскивания и экспорта ---- */
 document.addEventListener('change',e=>{const el=e.target;if(!el.closest||!el.closest('#hg_root'))return;
  if(el.matches('[data-hgsc]')){HG.scale=el.value;lsSetS('hg_scale',HG.scale);hgRefresh();}
@@ -5585,7 +5592,7 @@ function hgSvgToPng(s,w,h){return new Promise((res,rej)=>{const img=new Image();
 async function hgExportPptx(noDl){let Pp;try{Pp=await loadPptxGen();}catch(e){toast('PPTX недоступен без доступа к CDN — сохраните PNG');return null;}
  const keep={level:HG.level,open:HG.open,f:HG.f,critOnly:HG.critOnly,focus:HG.focus,only:HG.only,scale:HG.scale,dense:HG.dense},W=13.33,H=7.5;
  const p=new Pp();p.layout='LAYOUT_WIDE';const name=(ST.params&&ST.params.name)||'';
- const shot=async()=>{hgRefresh();await new Promise(r=>setTimeout(r,60));hgDrawLinks();const sv=hgSnapshotSvg();if(!sv)return null;const png=await hgSvgToPng(sv.s,sv.w,sv.h);return {url:png.url,w:sv.w,h:sv.h};};
+ const shot=async()=>{hgRefresh();await new Promise(r=>setTimeout(r,60));hgMsResolve();hgDrawLinks();const sv=hgSnapshotSvg();if(!sv)return null;const png=await hgSvgToPng(sv.s,sv.w,sv.h);return {url:png.url,w:sv.w,h:sv.h};};
  const fit=(im,x,y,w,h)=>{const k=Math.min(w/im.w,h/im.h);return {data:im.url,x:x+(w-im.w*k)/2,y,w:im.w*k,h:im.h*k};};
  const head=(s,tt,sub)=>{s.addText(tt,{x:.4,y:.2,w:W-.8,h:.55,fontSize:22,bold:true,color:'1F2937'});if(sub)s.addText(sub,{x:.4,y:.72,w:W-.8,h:.35,fontSize:12,color:'6B7280'});};
  let n=0;
@@ -8705,9 +8712,11 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.28.0';const APP_DATE='2026-12-11';
+const APP_VERSION='2.28.1';const APP_DATE='2026-12-11';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+ {v:'2.28.1',date:'2026-12-11',items:[
+   'Гант по иерархии: подписи «Вехи и релизы» на шкале больше не наезжают друг на друга — пересекающиеся по дате сдвигаются на разные ряды.']},
  {v:'2.28.0',date:'2026-12-11',items:[
    'В настройках конференции — «Права участников»: микрофон, камера, экран, чат, рука и реакции. Одни права на все комнаты команды; ведущий и соведущий ими не ограничены.',
    'Реакций на встрече 32 вместо пяти: тот же набор в настройках «Реакции» и на кнопке смайла. Звук реакции включается отдельно.']},
