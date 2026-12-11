@@ -727,6 +727,37 @@ def main():
             assert r['table'] and r['dashLab'], 'params table / dash label: ' + str(r)
         case('sprintCal: Q.C-year slots, I&P, migrate + params table', t_sprint_cal)
 
+        # ---- 16c. Calendar wiring: CFD / role load / MC / PI / slack / assistant ----
+        def t_sprint_cal_wiring():
+            r = page.evaluate("""()=>{
+              ensureSprintCal(ST);const C=compute();const cur=C.cur,lab=sprintLabel(cur);
+              // CFD: counts by slot id, not 1..N
+              const sp=C.sp||[];let cfdSum=0;
+              sp.forEach(x=>{cfdSum+=(ST.tasks||[]).filter(t=>+t.sprint===+x.s).length;});
+              const withSp=(ST.tasks||[]).filter(t=>t.sprint!==''&&t.sprint!=null).length;
+              // role load uses curSp, not sp[C.cur-1]
+              const cs=sprintCurSp(C);const roleOk=!!cs&&+cs.s===+cur&&cs.wd>0;
+              // Monte-Carlo dates from calendar index
+              const mc=mcReleaseForecast(C);const mcOk=!mc||(mc.p50date instanceof Date&&mc.p85date instanceof Date&&!isNaN(+mc.p50date)&&mc.p50date.getUTCFullYear()<2100);
+              // PI board columns are slot ids
+              activate('piboard');const piEl=document.getElementById('v_piboard');const piH=piEl?piEl.innerHTML:'';const piOk=/Q\\d\\.C\\d-\\d{4}/.test(piH)||/нет межстримовых/i.test(piH);
+              // hgSlack is in sprint steps, not id delta
+              const slack=hgSlack();const sample=Object.values(slack);const slackOk=!sample.length||sample.every(v=>Math.abs(v)<200);
+              // assistant: ordinal → slot, Q.C → slot
+              const a1=sprintRef('3'),a2=sprintRef(lab),a3=sprintRef('Q3.C1-2026');
+              const refOk=+a1===+(ST.sprintCal[2]&&ST.sprintCal[2].id)&&+a2===+cur&&!!scParts(a3);
+              // EDA crosstab rows use labels
+              activate('eda');const edaEl=document.getElementById('v_eda');const edaOk=!!edaEl&&/Q\\d\\.C\\d-\\d{4}/.test(edaEl.innerHTML);
+              activate('dash');
+              return {cfdMatch:cfdSum===withSp,roleOk,mcOk,piOk,slackOk,refOk,edaOk,a1,lab};}""")
+            assert r['cfdMatch'], 'CFD must count tasks by calendar slot id: ' + str(r)
+            assert r['roleOk'], 'role load must use current slot, not sp[C.cur-1]: ' + str(r)
+            assert r['mcOk'], 'Monte-Carlo dates must stay on calendar: ' + str(r)
+            assert r['piOk'] and r['edaOk'], 'PI/EDA must show Q.C labels: ' + str(r)
+            assert r['slackOk'], 'hgSlack must be ordinal distance, not id delta: ' + str(r)
+            assert r['refOk'], 'sprintRef ordinal/Q.C: ' + str(r)
+        case('sprintCal: CFD, role load, Monte-Carlo, PI, slack, assistant refs', t_sprint_cal_wiring)
+
         # ---- 17. WIP limits: badge + data-check warning ----
         def t_wip():
             r = page.evaluate("""()=>{
