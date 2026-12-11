@@ -686,21 +686,46 @@ def main():
               PERM.canEdit=true;
               const _s=window.save,_v=window.views,_a=window.activate,_t=window.toast;
               window.save=()=>{};window.views=()=>{};window.activate=()=>{};window.toast=()=>{};
-              const C=compute(),N=C.cur;
+              const C=compute(),N=C.cur,nxt=sprintNext(N);
               const before=(ST.tasks||[]).filter(t=>+t.sprint===N&&t.status!=='Готово').length;
-              const nextBefore=(ST.tasks||[]).filter(t=>+t.sprint===N+1).length;
+              const nextBefore=nxt==null?0:(ST.tasks||[]).filter(t=>+t.sprint===nxt).length;
               carryoverSprint(N);
               const afterN=(ST.tasks||[]).filter(t=>+t.sprint===N&&t.status!=='Готово').length;
-              const nextAfter=(ST.tasks||[]).filter(t=>+t.sprint===N+1).length;
+              const nextAfter=nxt==null?0:(ST.tasks||[]).filter(t=>+t.sprint===nxt).length;
               const carried=(ST.tasks||[]).filter(t=>num(t.carried)>0).length;
               window.save=_s;window.views=_v;window.activate=_a;window.toast=_t;
               ST.tasks=JSON.parse(snap);Object.assign(PERM,JSON.parse(perm));
-              return {before,nextBefore,afterN,nextAfter,carried};}""")
+              return {before,nextBefore,afterN,nextAfter,carried,nxt};}""")
+            if r.get('nxt') is None:
+                return
             if r['before'] > 0:
                 assert r['afterN'] == 0, 'unfinished tasks remained in source sprint'
                 assert r['nextAfter'] == r['nextBefore'] + r['before'], 'carryover count mismatch'
                 assert r['carried'] >= r['before'], 'carried flag not set'
         case('carryover: unfinished tasks move to next sprint', t_carry)
+
+        # ---- 16b. Sprint calendar Q.C-year slots ----
+        def t_sprint_cal():
+            r = page.evaluate("""()=>{
+              ensureSprintCal(ST);const C=compute();
+              const cal=ST.sprintCal||[];
+              const ids=cal.map(x=>x.id);
+              const labels=cal.map(x=>sprintLabel(x.id));
+              const ip=cal.filter(x=>x.ip).map(x=>sprintLabel(x.id));
+              const remapped=(ST.tasks||[]).every(t=>t.sprint===''||t.sprint==null||!!scParts(t.sprint));
+              const curLab=sprintLabel(C.cur);
+              activate('params');
+              const table=!!document.querySelector('#v_params table')&&/Q\\d\\.C\\d-\\d{4}/.test(document.getElementById('v_params').innerHTML);
+              activate('dash');
+              const dashLab=document.getElementById('v_dash').textContent.includes(curLab);
+              return {n:cal.length, labelsOk:labels.every(x=>/^Q\\d\\.C\\d-\\d{4}$/.test(x)),
+                      hasIP:ip.length>0, remapped, curLab, table, dashLab,
+                      next:sprintNext(C.cur), spLen:C.sp.length, idsUnique:ids.length===new Set(ids).size};}""")
+            assert r['n'] >= 6 and r['spLen'] == r['n'], 'calendar length: ' + str(r)
+            assert r['labelsOk'] and r['hasIP'] and r['idsUnique'], 'Q.C labels / I&P: ' + str(r)
+            assert r['remapped'], 'old ordinal sprints must remap to slot ids'
+            assert r['table'] and r['dashLab'], 'params table / dash label: ' + str(r)
+        case('sprintCal: Q.C-year slots, I&P, migrate + params table', t_sprint_cal)
 
         # ---- 17. WIP limits: badge + data-check warning ----
         def t_wip():
@@ -1185,8 +1210,9 @@ def main():
               // колонки
               const cb=document.querySelector('#hg_root [data-hgcol="slack"]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}));await tick();
               const slackCell=(document.querySelector('#hg_root [data-hgrow="T-01"] .hg-c')||{}).textContent,colStored=lsGetS('hg_cols','');HG.cols=[];lsSetS('hg_cols','');hgRefresh();await tick();
-              // базовый план и перетаскивание
+              // базовый план и перетаскивание (слоты календаря Q.C-год)
               hgBaseFix(false);const base=JSON.stringify(g('T-12').baseline);
+              const oldSp=+g('T-12').sprint, expectNext=sprintNext(oldSp), expectLab=sprintLabel(expectNext);
               const bar=document.querySelector('#hg_root .hg-p[data-hgdrag="T-12"]'),rb=bar.getBoundingClientRect(),tl=bar.closest('.hg-tl').getBoundingClientRect(),spn=bar.closest('.hg-grid').dataset.span.split(':').map(Number),ppd=tl.width/((spn[1]-spn[0])/864e5);
               const o={bubbles:true,clientX:rb.left+4,clientY:rb.top+4,pointerId:1,button:0};bar.dispatchEvent(new PointerEvent('pointerdown',o));
               document.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:rb.left+4+ppd*14}));const tip=(document.querySelector('#hg_root .hg-dtip')||{}).textContent||'';
@@ -1200,7 +1226,7 @@ def main():
               // экспорт
               const xl=await hgExport('xlsx',true),png=await hgExport('png',true),sheet=hgSheet();
               window.jspdf={jsPDF:function(o){this.o=o;this.addImage=()=>{};this.output=()=>new Blob(['%PDF'],{type:'application/pdf'});}};const pdf=await hgExport('pdf',true);
-              return {fitPx,wide,scrolled,sticky,weekTicks,q,ms,msl,msOverlap,msLo,tickOverlap,tickShown,tickAll,qRows,found,qa:qa.length,qaAll,critOk,critN:crit.size,reset,slackCell,colStored,base,tip,moved,shift,bl,kpiShift,undone,fc:!!fc,fcBar,lb,
+              return {fitPx,wide,scrolled,sticky,weekTicks,q,ms,msl,msOverlap,msLo,tickOverlap,tickShown,tickAll,qRows,found,qa:qa.length,qaAll,critOk,critN:crit.size,reset,slackCell,colStored,base,tip,moved,shift,bl,kpiShift,undone,oldSp,expectNext,expectLab,fc:!!fc,fcBar,lb,
                xl:xl&&xl.size,png:png&&png.type,sheetRows:sheet.aoa.length,sheetCols:sheet.aoa[0].length,pdf:pdf&&pdf.type,errs};
              }catch(e){return 'ERR:'+e.message+' '+e.stack;}finally{window.removeEventListener('error',h);window.confirm=keepC;window.jspdf=keepJ;ST.tasks=JSON.parse(keepT);save();
               Object.assign(HG,{level:2,open:{},scale:'fit',cols:[],f:{},critOnly:false,load:false,marks:true});lsSetS('hg_scale','fit');views();activate('dash');}}""")
@@ -1215,8 +1241,8 @@ def main():
             assert r['qa'] >= 2 and r['qaAll'] and r['critOk'] and r['critN'] > 0 and r['reset'], 'filters by role / critical path / reset: ' + str(r)
             assert 'спр.' in (r['slackCell'] or '') and r['colStored'] == 'slack', 'slack column: ' + str(r['slackCell'])
             assert '"a":"2026-08-17"' in r['base'], 'baseline fixed: ' + r['base']
-            assert 'Спринт 3' in r['tip'] and r['moved'] == 3 and r['shift'] == '+1 спр.' and r['bl'] and '1' in r['kpiShift'], 'drag to next sprint, baseline shift: ' + str(r)
-            assert r['undone'] == 2, 'undo returns the sprint'
+            assert r['expectLab'] in r['tip'] and r['moved'] == r['expectNext'] and r['shift'] == '+1 спр.' and r['bl'] and '1' in r['kpiShift'], 'drag to next sprint, baseline shift: ' + str(r)
+            assert r['undone'] == r['oldSp'], 'undo returns the sprint'
             assert r['fc'] and r['fcBar'] and r['lb'] >= 5, 'forecast for epics, load row: ' + str(r)
             assert r['xl'] > 0 and r['png'] == 'image/png' and r['pdf'] == 'application/pdf', 'exports: ' + str(r)
             assert r['sheetCols'] == 33, 'Excel sheet columns (21 + 12 stage marks): ' + str(r['sheetCols'])
@@ -1697,7 +1723,8 @@ def main():
               document.querySelector('#str_features [data-sact=splitGo]').click();
               for(let k=0;k<40&&!F().links.length;k++)await new Promise(r=>setTimeout(r,50));
               const teamA=JSON.parse(localStorage.getItem(stKey(a)));const f=F();const story=teamA.tasks.find(t=>t.id===(f.links[0]||{}).task);
-              const storyOk=!!story&&story.title==='['+f.id+'] Платёжный шлюз'&&story.type==='История'&&+story.sprint===2;
+              const expectSp=+sprintOfIter(teamA,2,piCur());
+              const storyOk=!!story&&story.title==='['+f.id+'] Платёжный шлюз'&&story.type==='История'&&+story.sprint===expectSp;
               const notInT1=!ST.tasks.some(t=>/Платёжный шлюз/.test(t.title));
               // программная доска: фича — в строке команды «Альфа», итерация 2
               activate('streampi');await streamFill('streampi',true);
@@ -1715,7 +1742,7 @@ def main():
               for(let k=0;k<20&&D().roam.length===before;k++)await new Promise(r=>setTimeout(r,50));
               activate('sos');await streamFill('sos',true);document.querySelector('#str_sos [data-sact=sosNew]').click();
               for(let k=0;k<40&&!D().sos.length;k++)await new Promise(r=>setTimeout(r,50));
-              d=D();const sosOk=d.sos.length===3&&d.sos.every(s=>s.date)&&/Спринт #/.test((d.sos.find(s=>s.team==='t1')||{}).done||'');
+              d=D();const sosOk=d.sos.length===3&&d.sos.every(s=>s.date)&&/(Q\d\.C\d-\d{4}|Спринт #)/.test((d.sos.find(s=>s.team==='t1')||{}).done||'');
               // сохранено в документе стрима
               const saved=JSON.parse(localStorage.getItem(sdocKey('s1')));
               // просмотр: нет кнопок изменения, sdocSave() запрещён
