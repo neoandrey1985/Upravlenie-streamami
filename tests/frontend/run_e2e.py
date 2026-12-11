@@ -518,11 +518,23 @@ def main():
                 hand:!!document.getElementById('ml_hand'),
                 poll:!!document.getElementById('ml_poll'),
                 halls:!!document.getElementById('ml_breakout'),
-                bg:!!document.getElementById('ml_lobby_bg')};
+                bg:!!document.getElementById('ml_lobby_bg'),
+                sets:[...document.querySelectorAll('#v_conferences [data-conf-set]')].map(b=>b.textContent).join('|'),
+                sheet:[...document.querySelectorAll('#ml_set_tabs [data-set-tab]')].map(b=>b.textContent).join('|'),
+                add:!!document.querySelector('#v_conferences [data-bg-add]'),
+                kinds:Object.keys(ML_BG).length,
+                kitchen:!!ML_BG.kitchen && !!ML_BG_SRC.kitchen,
+                custom:(()=>{localStorage.removeItem('streamapp:backgrounds');
+                  const id=mlAddCustomBg('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','Проба');
+                  const ok=!!id && mlKnownBg(id) && mlBgCatalog().some(x=>x.k===id);
+                  mlRemoveCustom(id);localStorage.removeItem('streamapp:backgrounds');return ok;})()};
             }""")
             assert r['left']=='cplan01', r
             assert r['pol'] and r['pi'] and r['vks'] and r['saved'] and r['gone'], r
             assert r['join'] and r['agenda'] and r['gallery'] and r['chat'] and r['hand'] and r['poll'] and r['halls'] and r['bg'], r
+            assert r['add'] and r['kinds']>=24 and r['kitchen'] and r['custom'], r
+            assert 'Звук' in r['sets'] and 'Видео' in r['sets'] and 'Фон на встрече' in r['sets'], r
+            assert r['sheet']=='Звук|Видео|Фон на встрече', r
         case('conferences: section lists VKS and saved rooms', t_conferences_section)
 
         def t_domain_login_ui():
