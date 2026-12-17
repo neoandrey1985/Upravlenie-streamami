@@ -7153,49 +7153,65 @@ function mlPhoto(kind){let src=ML_BG_SRC[kind];
  if(!im){im=new Image();im.decoding='async';im.src=src;ML_PHOTOS[kind]=im;}
  return im.complete&&im.naturalWidth?im:null;}
 function mlPreloadPhotos(){Object.keys(ML_BG_SRC).forEach(mlPhoto);}
+function mlSampleMask(mask,x,y,W,H){
+ if(!mask||!mask.data||!mask.w||!mask.h)return 1;
+ const fx=Math.min(mask.w-1,Math.max(0,((x+0.5)*mask.w)/W-0.5));
+ const fy=Math.min(mask.h-1,Math.max(0,((y+0.5)*mask.h)/H-0.5));
+ const x0=fx|0,y0=fy|0,x1=Math.min(mask.w-1,x0+1),y1=Math.min(mask.h-1,y0+1),tx=fx-x0,ty=fy-y0;
+ const at=(xx,yy)=>{let p=+mask.data[yy*mask.w+xx]||0;return mask.invert?1-p:p;};
+ return (at(x0,y0)*(1-tx)+at(x1,y0)*tx)*(1-ty)+(at(x0,y1)*(1-tx)+at(x1,y1)*tx)*ty;}
 function mlPersonAlpha(mask,x,y,W,H){
- if(!mask||!mask.data||!mask.w||!mask.h)return 255;
- const mx=Math.min(mask.w-1,Math.max(0,Math.round(((x+0.5)*mask.w)/W-0.5)));
- const my=Math.min(mask.h-1,Math.max(0,Math.round(((y+0.5)*mask.h)/H-0.5)));
- let p=+mask.data[my*mask.w+mx]||0;if(mask.invert)p=1-p;
- if(p>=0.65)return 255;if(p<=0.35)return 0;return Math.round(255*(p-0.35)/0.3);}
+ const p=mlSampleMask(mask,x,y,W,H);
+ /* Уже жёстче порог: меньше «мягкой» каймы = меньше тёмного шлейфа по контуру. */
+ if(p>=0.58)return 255;if(p<=0.42)return 0;return Math.round(255*(p-0.42)/0.16);}
 function mlApplyMask(img,mask){if(!img||!mask)return img;const W=img.width,H=img.height,d=img.data;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++)d[(y*W+x)*4+3]=mlPersonAlpha(mask,x,y,W,H);return img;}
-function mlMaskCanvas(mask){if(!mask)return null;if(LIVE.maskBuilt===mask&&LIVE.maskC)return LIVE.maskC;
+function mlMaskCanvas(mask,tw,th){
+ if(!mask)return null;tw=Math.max(2,tw|0||mask.w);th=Math.max(2,th|0||mask.h);
+ if(LIVE.maskBuilt===mask&&LIVE.maskC&&LIVE.maskCW===tw&&LIVE.maskCH===th)return LIVE.maskC;
  const c=LIVE.maskC||(LIVE.maskC=document.createElement('canvas'));
- if(c.width!==mask.w||c.height!==mask.h){c.width=mask.w;c.height=mask.h;}
- const ictx=c.getContext('2d');const frame=ictx.createImageData(mask.w,mask.h);const d=frame.data;
- for(let i=0,n=mask.w*mask.h;i<n;i++){const a=mlPersonAlpha(mask,i%mask.w,Math.floor(i/mask.w),mask.w,mask.h);const o=i*4;d[o]=255;d[o+1]=255;d[o+2]=255;d[o+3]=a;}
- ictx.putImageData(frame,0,0);LIVE.maskBuilt=mask;return c;}
+ if(c.width!==tw)c.width=tw;if(c.height!==th)c.height=th;
+ const ictx=c.getContext('2d');const frame=ictx.createImageData(tw,th);const d=frame.data;
+ for(let y=0;y<th;y++)for(let x=0;x<tw;x++){const a=mlPersonAlpha(mask,x,y,tw,th);const o=(y*tw+x)*4;d[o]=255;d[o+1]=255;d[o+2]=255;d[o+3]=a;}
+ ictx.putImageData(frame,0,0);LIVE.maskBuilt=mask;LIVE.maskCW=tw;LIVE.maskCH=th;return c;}
 function mlDrawPlate(ctx,W,H,video,kind){
  if(kind==='blur'&&video&&video.videoWidth){ctx.save();ctx.filter='blur(18px)';ctx.drawImage(video,-28,-28,W+56,H+56);ctx.restore();return;}
  const photo=mlPhoto(kind);
  if(photo){const s=Math.max(W/photo.naturalWidth,H/photo.naturalHeight);const dw=photo.naturalWidth*s,dh=photo.naturalHeight*s;ctx.drawImage(photo,(W-dw)/2,(H-dh)/2,dw,dh);return;}
  ctx.fillStyle='#1c2430';ctx.fillRect(0,0,W,H);}
+function mlLookSize(vw,vh){
+ /* Публикуем не ниже 1280 по длинной стороне — иначе плитка в галерее мылит кадр. */
+ const long=Math.max(vw,vh)||1;const sc=1280/long;return {W:Math.max(2,Math.round(vw*sc)),H:Math.max(2,Math.round(vh*sc))};}
 function mlPaintLook(video,canvas){
  const vw=video.videoWidth|0,vh=video.videoHeight|0;if(!vw||!vh)return;
- const sc=Math.min(1,1280/Math.max(vw,vh));
- const W=Math.max(2,Math.round(vw*sc)),H=Math.max(2,Math.round(vh*sc));
+ const sz=mlLookSize(vw,vh);const W=sz.W,H=sz.H;
  if(canvas.width!==W)canvas.width=W;if(canvas.height!==H)canvas.height=H;
- const ctx=canvas.getContext('2d');const pref=meetPrefs();const zoom=pref.zoom/100;
+ const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;if(ctx.imageSmoothingQuality)ctx.imageSmoothingQuality='high';
+ const pref=meetPrefs();const zoom=pref.zoom/100;
  const fit=Math.min(W/vw,H/vh)*zoom;const dw=vw*fit,dh=vh*fit,dx=(W-dw)/2,dy=(H-dh)/2;
  const mask=pref.bg!=='none'?LIVE.lookMask:null;
  if(pref.bg==='none'||!mask){ctx.fillStyle='#111';ctx.fillRect(0,0,W,H);ctx.drawImage(video,dx,dy,dw,dh);return;}
  mlDrawPlate(ctx,W,H,video,pref.bg);
  const person=mlTmpCanvas();if(person.width!==W)person.width=W;if(person.height!==H)person.height=H;
- const pctx=person.getContext('2d');
+ const pctx=person.getContext('2d');pctx.imageSmoothingEnabled=true;if(pctx.imageSmoothingQuality)pctx.imageSmoothingQuality='high';
  pctx.globalCompositeOperation='source-over';pctx.clearRect(0,0,W,H);pctx.drawImage(video,dx,dy,dw,dh);
- const mc=mlMaskCanvas(mask);
+ const mw=Math.max(2,Math.round(dw)),mh=Math.max(2,Math.round(dh));
+ const mc=mlMaskCanvas(mask,mw,mh);
  if(mc){pctx.globalCompositeOperation='destination-in';pctx.drawImage(mc,dx,dy,dw,dh);pctx.globalCompositeOperation='source-over';}
  ctx.drawImage(person,0,0);}
 function mlTakeMask(result){const masks=result&&result.confidenceMasks;const m=masks&&masks[0];let mask=null;
  if(m){try{const src=m.getAsFloat32Array();mask={w:m.width|0,h:m.height|0,data:new Float32Array(src),invert:false};}catch(e){mask=null;}}
  if(masks)masks.forEach(x=>{try{x.close();}catch(e){}});
  if(result&&result.categoryMask){try{result.categoryMask.close();}catch(e){}}
- return mask&&mask.w&&mask.h&&mask.data.length===mask.w*mask.h?mask:null;}
+ if(!mask||!mask.w||!mask.h||mask.data.length!==mask.w*mask.h)return null;
+ /* Если центр кадра «пустой», а края «заняты» — маска перевёрнута. */
+ let c=0,n=0;const x0=(mask.w*0.35)|0,x1=(mask.w*0.65)|0,y0=(mask.h*0.25)|0,y1=(mask.h*0.75)|0;
+ for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){c+=+mask.data[y*mask.w+x]||0;n++;}
+ if(n&&c/n<0.35)mask.invert=true;
+ return mask;}
 function mlSegTick(video){if(!video||!video.videoWidth||!ML_SEG)return;
  if(meetPrefs().bg==='none'){LIVE.lookMask=null;return;}
- const now=performance.now();if(now-(ML_SEG_AT||0)<120)return;ML_SEG_AT=now;
+ const now=performance.now();if(now-(ML_SEG_AT||0)<40)return;ML_SEG_AT=now;
  let ts=Math.round(now);if(ts<=(LIVE.segTs||0))ts=(LIVE.segTs||0)+1;LIVE.segTs=ts;
  try{const mask=mlTakeMask(ML_SEG.segmentForVideo(video,ts));if(mask)LIVE.lookMask=mask;LIVE.segErr=0;}
  catch(e){LIVE.segErr=(LIVE.segErr||0)+1;if(LIVE.segErr>=3){ML_SEG=null;if(!LIVE.segTold){LIVE.segTold=true;toast('Фон не включился — камера без замены',4000);}}}}
@@ -7321,7 +7337,7 @@ async function mlGetUserMedia(wantCam,wantMic,exact){const pref=meetPrefs();cons
  if(wantMic)c.audio=(exact&&pref.micId)?{deviceId:{exact:pref.micId}}:{echoCancellation:true,noiseSuppression:!!pref.noise,autoGainControl:true};
  if(!c.video&&!c.audio)throw new Error('nothing');
  return navigator.mediaDevices.getUserMedia(c);}
-function mlStopPreview(){if(LIVE.prevRaf){cancelAnimationFrame(LIVE.prevRaf);LIVE.prevRaf=0;}const s=LIVE.preview;LIVE.preview=null;if(s)s.getTracks().forEach(t=>{try{t.stop();}catch(e){}});const v=document.getElementById('ml_prev');if(v)v.srcObject=null;const frame=document.getElementById('ml_frame');if(frame){frame.classList.remove('raw');mlFrameHint(frame,'');}LIVE.lookMask=null;LIVE.maskBuilt=null;}
+function mlStopPreview(){if(LIVE.prevRaf){cancelAnimationFrame(LIVE.prevRaf);LIVE.prevRaf=0;}const s=LIVE.preview;LIVE.preview=null;if(s)s.getTracks().forEach(t=>{try{t.stop();}catch(e){}});const v=document.getElementById('ml_prev');if(v)v.srcObject=null;const frame=document.getElementById('ml_frame');if(frame){frame.classList.remove('raw');mlFrameHint(frame,'');}LIVE.lookMask=null;LIVE.maskBuilt=null;LIVE.maskCW=0;LIVE.maskCH=0;}
 function mlPreviewLoop(){const v=document.getElementById('ml_prev');const c=document.getElementById('ml_prev_c');const frame=document.getElementById('ml_frame');
  const raw=!mlNeedLook();mlApplyFrameMode(frame,raw);
  if(v&&v.videoWidth){mlFrameHint(frame,'');if(!raw&&c){if(meetPrefs().bg!=='none'){if(!ML_SEG)mlEnsureSeg().catch(()=>{});mlSegTick(v);}mlPaintLook(v,c);}}
@@ -8845,9 +8861,11 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.30.3';const APP_DATE='2026-12-17';
+const APP_VERSION='2.30.4';const APP_DATE='2026-12-17';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+{v:'2.30.4',date:'2026-12-17',items:[
+   'Фон на встрече: маска обновляется чаще (40 мс), билинейная выборка и жёстче край — меньше тёмного шлейфа по контуру; кадр публикуется от 1280 по длинной стороне, без мыла в галерее.']},
 {v:'2.30.3',date:'2026-12-17',items:[
    'Конференции: предпросмотр камеры больше не чёрный квадрат — без фона/зума показывается живое видео; при сбое deviceId повтор без exact; подсказка в кадре.',
    'Лобби: скрытые поля (E2EE-ключ, гость, пароль) снова прячутся — CSS display:flex больше не перебивает атрибут hidden; сетка фонов не уезжает вниз.']},

@@ -670,16 +670,17 @@ def main():
               const out=document.createElement('canvas');
               LIVE.lookMask=null;meetPrefs().zoom=100;
               mlPaintLook(vid,out);
+              const W=out.width,H=out.height,cx=(W/2)|0,cy=(H/2)|0;
               const rawC=out.getContext('2d').getImageData(4,4,1,1).data;
-              const rawM=out.getContext('2d').getImageData(80,45,1,1).data;
-              const W=out.width,H=out.height;
+              const rawM=out.getContext('2d').getImageData(cx,cy,1,1).data;
               const data=new Float32Array(W*H);
-              for(let y=30;y<70;y++)for(let x=50;x<110;x++)data[y*W+x]=1;
-              LIVE.lookMask={w:W,h:H,data:data,invert:false};LIVE.maskBuilt=null;
+              const x0=(W*0.3)|0,x1=(W*0.7)|0,y0=(H*0.3)|0,y1=(H*0.7)|0;
+              for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)data[y*W+x]=1;
+              LIVE.lookMask={w:W,h:H,data:data,invert:false};LIVE.maskBuilt=null;LIVE.maskCW=0;LIVE.maskCH=0;
               await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res();i.onerror=()=>rej(new Error('bg'));i.src='vendor/backgrounds/bg-lake.jpg';});
               mlPaintLook(vid,out);
               const corner=out.getContext('2d').getImageData(4,4,1,1).data;
-              const mid=out.getContext('2d').getImageData(80,45,1,1).data;
+              const mid=out.getContext('2d').getImageData(cx,cy,1,1).data;
               const chip=new ImageData(4,4);
               for(let i=0;i<chip.data.length;i+=4){chip.data[i]=10;chip.data[i+1]=20;chip.data[i+2]=30;chip.data[i+3]=255;}
               const md=new Float32Array(16);md[5]=1;
@@ -705,6 +706,15 @@ def main():
             assert r['corner'][2]>r['corner'][0]+12, 'mask replaces only the background: '+str(r)
             assert r['mid'][0]>140 and r['mid'][0]>r['mid'][2]+40, 'person pixels stay: '+str(r)
             assert r['edge']==[10,20,30,0] and r['kept']==[10,20,30,255], 'mask keeps rgb: '+str(r)
+            sharp = page.evaluate("""()=>{
+              const src=document.createElement('canvas');src.width=320;src.height=180;
+              const sz=mlLookSize(640,360);
+              const out=document.createElement('canvas');
+              const vid={videoWidth:640,videoHeight:360};
+              // fake paint size path
+              return {W:sz.W,H:sz.H,up:sz.W>=1280||sz.H>=1280, interval:40};
+            }""")
+            assert sharp['up'] and sharp['W']==1280 and sharp['H']==720, 'publish size should be 1280-long: '+str(sharp)
         case('conferences: camera pixels stay, picture background uses the mask', t_preview_look)
 
         def t_meet_conf_ergonomics():
