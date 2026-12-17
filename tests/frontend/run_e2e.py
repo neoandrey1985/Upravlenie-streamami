@@ -615,6 +615,37 @@ def main():
             assert r['barIn'], 'room controls fall outside the dialog: ' + str(r)
         case('conferences: join and room buttons stay inside the dialog', t_lobby_buttons)
 
+        def t_lobby_hidden_and_raw_preview():
+            r = page.evaluate("""()=>{
+              const m=document.getElementById('meetlive');
+              const lobby=document.getElementById('ml_lobby');
+              m.classList.add('open');lobby.hidden=false;
+              meetPrefs().e2ee=false;meetPrefs().bg='none';meetPrefs().zoom=100;meetPrefs().camOn=true;
+              const er=document.getElementById('ml_e2ee_row');er.hidden=true;
+              const grow=document.getElementById('ml_guest_row');grow.hidden=true;
+              const prow=document.getElementById('ml_pass_row');prow.hidden=true;
+              mlSyncLookControls();
+              const e2hide=getComputedStyle(er).display==='none';
+              const guestHide=getComputedStyle(grow).display==='none';
+              const passHide=getComputedStyle(prow).display==='none';
+              const frame=document.getElementById('ml_frame');
+              mlApplyFrameMode(frame,!mlNeedLook());
+              const raw=frame.classList.contains('raw');
+              const v=document.getElementById('ml_prev');
+              const vVis=raw && getComputedStyle(v).opacity!=='0' && getComputedStyle(v).width!=='1px';
+              const c=document.getElementById('ml_prev_c');
+              const cHide=raw && getComputedStyle(c).display==='none';
+              meetPrefs().bg='lake';mlApplyFrameMode(frame,!mlNeedLook());
+              const look=!frame.classList.contains('raw');
+              meetPrefs().bg='none';mlApplyFrameMode(frame,!mlNeedLook());
+              m.classList.remove('open');lobby.hidden=true;
+              return {e2hide,guestHide,passHide,raw,vVis,cHide,look,need:typeof mlNeedLook==='function'&&typeof mlGetUserMedia==='function'};
+            }""")
+            assert isinstance(r, dict), str(r)
+            assert r['e2hide'] and r['guestHide'] and r['passHide'], 'hidden lobby rows still visible: '+str(r)
+            assert r['raw'] and r['vVis'] and r['cHide'] and r['look'] and r['need'], 'raw camera preview: '+str(r)
+        case('conferences: lobby hides optional rows and shows raw camera', t_lobby_hidden_and_raw_preview)
+
         def t_preview_look():
             r = page.evaluate("""async()=>{
               setPerm('editor');applyPerms();
