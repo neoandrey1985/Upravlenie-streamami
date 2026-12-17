@@ -295,7 +295,11 @@ details.faq-item[open]>summary{border-bottom:1px solid var(--line)}
 .ml-frame{height:min(220px,32vh);aspect-ratio:16/9;width:auto;max-width:100%;margin:0 auto;background:#111;border-radius:10px;overflow:hidden;flex:none;position:relative}
 .ml-frame canvas{width:100%;height:100%;display:block}
 .ml-frame video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.ml-frame.mirror canvas{transform:scaleX(-1)}
+.ml-frame.mirror canvas,.ml-frame.mirror.raw video{transform:scaleX(-1)}
+.ml-frame.raw video{position:static;width:100%;height:100%;opacity:1;object-fit:cover;pointer-events:none}
+.ml-frame.raw canvas{display:none}
+.ml-frame::after{content:attr(data-hint);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.72);font-size:13px;text-align:center;padding:12px;pointer-events:none}
+.ml-frame:not([data-hint])::after,.ml-frame[data-hint=""]::after{display:none}
 .ml-wait{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;background:var(--warn-bg);border-bottom:1px solid var(--line)}
 .ml-wait[hidden]{display:none !important}
 .ml-conn{padding:8px 14px;background:#fff3cd;border-bottom:1px solid var(--line);font-size:13px}
@@ -539,6 +543,7 @@ tfoot td{font-weight:700;background:var(--panel2);color:var(--ink);border-top:2p
 .modal label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 4px}
 .modal input,.modal select{width:100%;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;padding:9px 10px;font-family:inherit;font-size:14px}
 .modal .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.modal label[hidden],.modal .ml-lobby label[hidden]{display:none !important}
 .modal .ml-lobby label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--ink)}
 .modal .ml-lobby input[type=checkbox]{width:auto;flex:none;margin:0}
 .modal .ml-lobby input[type=range]{width:auto;flex:1;min-width:120px}
@@ -7308,10 +7313,18 @@ function mlRoster(){const tiles=mlOrdered();const n=tiles.length;const btn=docum
 function mlSetView(mode){LIVE.view=mode==='speaker'?'speaker':'gallery';LIVE.page=0;
  const g=document.getElementById('ml_view_gallery');const s=document.getElementById('ml_view_speaker');
  if(g)g.classList.toggle('on',LIVE.view==='gallery');if(s)s.classList.toggle('on',LIVE.view==='speaker');mlLayout();}
-function mlStopPreview(){if(LIVE.prevRaf){cancelAnimationFrame(LIVE.prevRaf);LIVE.prevRaf=0;}const s=LIVE.preview;LIVE.preview=null;if(s)s.getTracks().forEach(t=>{try{t.stop();}catch(e){}});const v=document.getElementById('ml_prev');if(v)v.srcObject=null;LIVE.lookMask=null;LIVE.maskBuilt=null;}
+function mlNeedLook(){const p=meetPrefs();return p.bg!=='none'||(+p.zoom||100)!==100;}
+function mlFrameHint(frame,text){if(!frame)return;if(text)frame.setAttribute('data-hint',text);else frame.removeAttribute('data-hint');}
+function mlApplyFrameMode(frame,raw){if(!frame)return;frame.classList.toggle('raw',!!raw);frame.classList.toggle('mirror',!!meetPrefs().mirror);}
+async function mlGetUserMedia(wantCam,wantMic,exact){const pref=meetPrefs();const c={};
+ if(wantCam)c.video=(exact&&pref.camId)?{deviceId:{exact:pref.camId}}:true;
+ if(wantMic)c.audio=(exact&&pref.micId)?{deviceId:{exact:pref.micId}}:{echoCancellation:true,noiseSuppression:!!pref.noise,autoGainControl:true};
+ if(!c.video&&!c.audio)throw new Error('nothing');
+ return navigator.mediaDevices.getUserMedia(c);}
+function mlStopPreview(){if(LIVE.prevRaf){cancelAnimationFrame(LIVE.prevRaf);LIVE.prevRaf=0;}const s=LIVE.preview;LIVE.preview=null;if(s)s.getTracks().forEach(t=>{try{t.stop();}catch(e){}});const v=document.getElementById('ml_prev');if(v)v.srcObject=null;const frame=document.getElementById('ml_frame');if(frame){frame.classList.remove('raw');mlFrameHint(frame,'');}LIVE.lookMask=null;LIVE.maskBuilt=null;}
 function mlPreviewLoop(){const v=document.getElementById('ml_prev');const c=document.getElementById('ml_prev_c');const frame=document.getElementById('ml_frame');
- if(frame)frame.classList.toggle('mirror',!!meetPrefs().mirror);
- if(v&&c&&v.videoWidth){if(meetPrefs().bg!=='none'){if(!ML_SEG)mlEnsureSeg().catch(()=>{});mlSegTick(v);}mlPaintLook(v,c);}
+ const raw=!mlNeedLook();mlApplyFrameMode(frame,raw);
+ if(v&&v.videoWidth){mlFrameHint(frame,'');if(!raw&&c){if(meetPrefs().bg!=='none'){if(!ML_SEG)mlEnsureSeg().catch(()=>{});mlSegTick(v);}mlPaintLook(v,c);}}
  const lobby=document.getElementById('ml_lobby');
  if(lobby&&!lobby.hidden)LIVE.prevRaf=requestAnimationFrame(mlPreviewLoop);}
 function mlFillBgSelect(sel,cur){if(!sel)return;sel.innerHTML=mlBgCatalog().map(item=>'<option value="'+esc(item.k)+'"'+(item.k===cur?' selected':'')+'>'+esc(item.label)+'</option>').join('');}
@@ -7559,11 +7572,22 @@ async function mlFillDevices(stream){if(!navigator.mediaDevices||!navigator.medi
  mlFillDeviceSelect(document.getElementById('ml_set_micid'),list,'audioinput',pref.micId);
  mlFillDeviceSelect(document.getElementById('ml_set_spkid'),list,'audiooutput',pref.spkId);
  if(stream){} }
-async function mlPreview(){mlStopPreview();const pref=meetPrefs();const v=document.getElementById('ml_prev');mlSyncLookControls();mlPreviewLoop();
- if(!pref.camOn&&!pref.micOn)return;
- try{const c={};if(pref.camOn)c.video=pref.camId?{deviceId:{exact:pref.camId}}:true;if(pref.micOn)c.audio=pref.micId?{deviceId:{exact:pref.micId}}:true;
-  LIVE.preview=await navigator.mediaDevices.getUserMedia(c);if(v&&pref.camOn){v.srcObject=LIVE.preview;try{await v.play();}catch(e){}}await mlFillDevices(LIVE.preview);}
- catch(e){toast('Камера или микрофон недоступны — войти можно и без них',4000);}}
+async function mlPreview(){mlStopPreview();const pref=meetPrefs();const v=document.getElementById('ml_prev');const frame=document.getElementById('ml_frame');
+ mlSyncLookControls();mlApplyFrameMode(frame,!mlNeedLook());mlPreviewLoop();
+ if(!pref.camOn&&!pref.micOn){mlFrameHint(frame,'Камера выключена');return;}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){mlFrameHint(frame,'Браузер не даёт доступ к камере');toast('Камера или микрофон недоступны — войти можно и без них',4000);return;}
+ if(pref.camOn)mlFrameHint(frame,'Включаем камеру…');
+ try{
+  try{LIVE.preview=await mlGetUserMedia(!!pref.camOn,!!pref.micOn,true);}
+  catch(err){
+   if(pref.camId||pref.micId){pref.camId='';pref.micId='';save();
+    LIVE.preview=await mlGetUserMedia(!!pref.camOn,!!pref.micOn,false);}
+   else throw err;}
+  if(v&&pref.camOn){v.srcObject=LIVE.preview;try{await v.play();}catch(e){}}
+  await mlFillDevices(LIVE.preview);
+  if(pref.camOn&&v&&!v.videoWidth){await new Promise(r=>setTimeout(r,250));if(!v.videoWidth)mlFrameHint(frame,'Камера не отдаёт кадр — выберите устройство ниже');}
+ }
+ catch(e){mlFrameHint(frame,pref.camOn?'Нет доступа к камере':'');toast('Камера или микрофон недоступны — войти можно и без них',4000);}}
 async function mlConnect(){mlStopPreview();mlLobby(false);
  const id=LIVE.ritual;const modal=document.getElementById('meetlive');
  let data;
@@ -7727,16 +7751,21 @@ function mlSetSheetTab(id){id=id||'sound';
  document.querySelectorAll('#ml_settings_panel [data-set-pane]').forEach(p=>{p.hidden=p.getAttribute('data-set-pane')!==id;});
  const frame=document.getElementById('ml_set_frame');if(frame)frame.hidden=(id==='rights'||id==='reacts');
  if(id==='rights')mlPaintRoomRights();if(id==='reacts')mlPaintRoomReacts();}
-function mlStopSetPreview(){if(LIVE.setRaf){cancelAnimationFrame(LIVE.setRaf);LIVE.setRaf=0;}const s=LIVE.setPreview;LIVE.setPreview=null;if(s)s.getTracks().forEach(t=>{try{t.stop();}catch(e){}});const v=document.getElementById('ml_set_prev');if(v)v.srcObject=null;}
+function mlStopSetPreview(){if(LIVE.setRaf){cancelAnimationFrame(LIVE.setRaf);LIVE.setRaf=0;}const s=LIVE.setPreview;LIVE.setPreview=null;if(s)s.getTracks().forEach(t=>{try{t.stop();}catch(e){}});const v=document.getElementById('ml_set_prev');if(v)v.srcObject=null;const frame=document.getElementById('ml_set_frame');if(frame){frame.classList.remove('raw');mlFrameHint(frame,'');}}
 function mlSetPreviewLoop(){const v=document.getElementById('ml_set_prev');const c=document.getElementById('ml_set_c');const frame=document.getElementById('ml_set_frame');
- if(frame)frame.classList.toggle('mirror',!!meetPrefs().mirror);
- if(v&&c&&v.videoWidth){if(meetPrefs().bg!=='none'){if(!ML_SEG)mlEnsureSeg().catch(()=>{});mlSegTick(v);}mlPaintLook(v,c);}
+ const raw=!mlNeedLook();mlApplyFrameMode(frame,raw);
+ if(v&&v.videoWidth){mlFrameHint(frame,'');if(!raw&&c){if(meetPrefs().bg!=='none'){if(!ML_SEG)mlEnsureSeg().catch(()=>{});mlSegTick(v);}mlPaintLook(v,c);}}
  const sheet=document.getElementById('ml_settings_panel');
  if(sheet&&!sheet.hidden)LIVE.setRaf=requestAnimationFrame(mlSetPreviewLoop);}
-async function mlStartSetPreview(){mlStopSetPreview();const pref=meetPrefs();const v=document.getElementById('ml_set_prev');mlSyncLookControls();
- try{const c={};c.video=pref.camId?{deviceId:{exact:pref.camId}}:true;if(pref.micOn)c.audio=false;
-  LIVE.setPreview=await navigator.mediaDevices.getUserMedia(c);if(v){v.srcObject=LIVE.setPreview;try{await v.play();}catch(e){}}mlSetPreviewLoop();await mlFillDevices(LIVE.setPreview);}
- catch(e){toast('Камера для настроек недоступна',3000);}}
+async function mlStartSetPreview(){mlStopSetPreview();const pref=meetPrefs();const v=document.getElementById('ml_set_prev');const frame=document.getElementById('ml_set_frame');
+ mlSyncLookControls();mlApplyFrameMode(frame,!mlNeedLook());mlFrameHint(frame,'Включаем камеру…');
+ try{
+  try{LIVE.setPreview=await mlGetUserMedia(true,false,true);}
+  catch(err){if(pref.camId){pref.camId='';save();LIVE.setPreview=await mlGetUserMedia(true,false,false);}else throw err;}
+  if(v){v.srcObject=LIVE.setPreview;try{await v.play();}catch(e){}}
+  mlSetPreviewLoop();await mlFillDevices(LIVE.setPreview);
+ }
+ catch(e){mlFrameHint(frame,'Нет доступа к камере');toast('Камера для настроек недоступна',3000);}}
 async function mlOpenSettings(tab){mlClosePops();document.getElementById('ml_settings_panel').hidden=false;mlSetSheetTab(tab||'sound');mlSyncLookControls();await mlFillDevices();await mlStartSetPreview();}
 function mlChatRender(){const log=document.getElementById('ml_chat_log');if(!log)return;
  const can=!!PERM.canEdit;
@@ -8816,9 +8845,12 @@ const NAV=[
  {g:'Знания',items:[['wiki','База знаний','📖']]},
  {g:'Справка',items:[['faq','FAQ','❓'],['support','Support','🛟']]},
 ];
-const APP_VERSION='2.30.2';const APP_DATE='2026-12-17';
+const APP_VERSION='2.30.3';const APP_DATE='2026-12-17';
 const APP_ABOUT='Кросс-функциональная команда — это группа специалистов из разных областей (разработчиков, дизайнеров, маркетологов, аналитиков, менеджеров и других), которые объединяются для работы над одним конкретным проектом или задачей. Ключевая идея в том, чтобы собрать внутри команды всех необходимых экспертов, чтобы она могла самостоятельно пройти путь от идеи до результата, не передавая задачу последовательно из одного отдела в другой.';
 const CHANGELOG=[
+{v:'2.30.3',date:'2026-12-17',items:[
+   'Конференции: предпросмотр камеры больше не чёрный квадрат — без фона/зума показывается живое видео; при сбое deviceId повтор без exact; подсказка в кадре.',
+   'Лобби: скрытые поля (E2EE-ключ, гость, пароль) снова прячутся — CSS display:flex больше не перебивает атрибут hidden; сетка фонов не уезжает вниз.']},
 {v:'2.30.2',date:'2026-12-17',items:[
    'Конференции: фон на предпросмотре и в комнате снова применяется — MediaPipe (.mjs/.wasm) отдаётся с правильными MIME при nosniff; добавлен LiveKit E2EE worker.',
    'Лобби как в «Планировании»: чекбоксы/масштаб/селекты не растягиваются на всю ширину; кнопки «Войти»/«Отмена» закреплены внизу диалога; права своих комнат нормализуются.']},
